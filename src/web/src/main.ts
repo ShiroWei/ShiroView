@@ -1111,6 +1111,10 @@ class ShiroViewApp {
       lines: 1,
     };
 
+    const MIN_IMAGE_ZOOM = 0.1;
+    const MAX_IMAGE_ZOOM = 8;
+    const WHEEL_ZOOM_SENSITIVITY = 0.0015;
+
     const applyZoom = () => {
       if (image.fit) {
         img.style.width = '';
@@ -1127,7 +1131,7 @@ class ShiroViewApp {
         zoomLabel.textContent = `${Math.round(image.zoom * 100)}%`;
         fitButton.classList.remove('is-active');
       }
-      zoomLabel.title = '缩放比例';
+      zoomLabel.title = '缩放比例（鼠标滚轮缩放）';
     };
 
     const fitScale = (): number => {
@@ -1152,13 +1156,13 @@ class ShiroViewApp {
     zoomIn.addEventListener('click', () => {
       const base = image.fit ? fitScale() : image.zoom;
       image.fit = false;
-      image.zoom = Math.min(8, base * 1.25);
+      image.zoom = Math.min(MAX_IMAGE_ZOOM, base * 1.25);
       applyZoom();
     });
     zoomOut.addEventListener('click', () => {
       const base = image.fit ? fitScale() : image.zoom;
       image.fit = false;
-      image.zoom = Math.max(0.1, base / 1.25);
+      image.zoom = Math.max(MIN_IMAGE_ZOOM, base / 1.25);
       applyZoom();
     });
     fitButton.addEventListener('click', () => {
@@ -1170,6 +1174,40 @@ class ShiroViewApp {
       image.zoom = 1;
       applyZoom();
     });
+
+    const zoomAtPointer = (requestedZoom: number, clientX: number, clientY: number) => {
+      const current = image.fit ? fitScale() : image.zoom;
+      const next = Math.min(MAX_IMAGE_ZOOM, Math.max(MIN_IMAGE_ZOOM, requestedZoom));
+      if (Math.abs(next - current) < 0.0001)
+        return;
+      const before = img.getBoundingClientRect();
+      const inside = before.width > 0 && before.height > 0
+        && clientX >= before.left && clientX <= before.right
+        && clientY >= before.top && clientY <= before.bottom;
+      const anchorX = inside ? (clientX - before.left) / before.width : 0.5;
+      const anchorY = inside ? (clientY - before.top) / before.height : 0.5;
+      image.fit = false;
+      image.zoom = next;
+      applyZoom();
+      if (!inside)
+        return;
+      const after = img.getBoundingClientRect();
+      scroll.scrollLeft += after.left + anchorX * after.width - clientX;
+      scroll.scrollTop += after.top + anchorY * after.height - clientY;
+    };
+
+    scroll.addEventListener('wheel', (event) => {
+      if (!image.width || event.deltaY === 0)
+        return;
+      event.preventDefault();
+      const pageScale = event.deltaMode === 2
+        ? Math.max(1, scroll.clientHeight)
+        : event.deltaMode === 1 ? 40 : 1;
+      const delta = Math.max(-240, Math.min(240, event.deltaY * pageScale));
+      const factor = Math.exp(-delta * WHEEL_ZOOM_SENSITIVITY);
+      const base = image.fit ? fitScale() : image.zoom;
+      zoomAtPointer(base * factor, event.clientX, event.clientY);
+    }, { passive: false });
 
     img.src = image.dataUrl;
     return tab;

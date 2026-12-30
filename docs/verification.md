@@ -1,9 +1,9 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30
-验证对象：ShiroView 0.1.0，首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images` 与第四轮 `fix/installer-machine-scope`
+验证对象：ShiroView 0.1.0，首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope` 与第五轮 `feat/image-wheel-zoom`
 
-> 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）与第四轮（安装包机器级安装）的记录见文末。
+> 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）与第五轮（图片预览滚轮缩放）的记录见文末。
 >
 > 当前安装包已改为机器级安装（Program Files + 管理员权限 + HKLM）。第二、三轮中“按用户安装”“无需管理员权限”“`%LOCALAPPDATA%\Programs\ShiroView`”“HKCU”等安装记录仅代表当时版本；当前版本的安装权限与范围以第四轮为准。
 
@@ -273,3 +273,28 @@ warm user-data: cdp=486ms editorReady=879ms
 ### 结论
 
 安装器默认行为和包内配置已改为机器级安装，但本轮无法在不触发 UAC 的前提下给出“实际安装成功”的运行结果；在完成上述人工安装验证前，机器级安装的端到端验收标记为“未运行”，而不是通过。
+
+## 第五轮验证：图片文件预览滚轮缩放（2026-12-30）
+
+用户反馈“还有几个问题，比如图片，能不能滚轮放大缩小？”。被测分支：`feat/image-wheel-zoom`。
+
+### 实现
+
+- `createImageTab` 为 `.image-scroll` 增加非 passive 的 `wheel` 监听，阻止默认滚动；
+- 滚轮缩放以指针位置为锚点；指针不在图片上时只调整缩放、不强制平移；
+- 缩放范围与工具栏按钮一致：10%–800%；滚轮步进按 `deltaMode` 归一化，并按指数曲线平滑；
+- 原有适应窗口、1:1、放大/缩小按钮继续工作；滚轮缩放后缩放标签同步更新；
+- 范围仅限图片文件预览；Markdown 内嵌图片尚未提供灯箱或滚轮缩放。
+
+### 验证结果
+
+- `pnpm run typecheck` 通过；`pnpm run build` 生成单文件前端（1,200.25 kB，gzip 464.36 kB）；`.\build.ps1 -Configuration Release -SkipWeb` 通过。
+- 使用实际 Release 构建的 WebView2 窗口运行滚轮测试，**21/21** 通过：
+  - 1200×700 图片初始适应比例 89%，适应按钮激活；1:1 后 100%；放大/缩小按钮 125%→100%；
+  - 按钮放大到 244% 后，真实鼠标滚轮放大到 284%，图片渲染宽度 2930→3404 px；
+  - 指针锚点：X 保持 620.0 / 620.0，Y 保持 460.4 / 460.0（≤3px 容差）；
+  - 滚轮事件 `defaultPrevented=true`，未触发默认滚动；
+  - 连续滚轮向下到 10% 下限，向上到 800% 上限；之后适应按钮均能恢复；
+  - 两个图片预览用例均无 console/page error。
+- 本轮未重跑之前的 179 条回归断言；改动仅在 `createImageTab` 图片预览交互，typecheck 与构建通过。
+- 记录与截图：`verification/image-wheel-round5/test.log`、`verification/image-wheel-round5/wheel-anchor.png`；测试脚本：`verification/scripts/test-image-wheel.mjs`。

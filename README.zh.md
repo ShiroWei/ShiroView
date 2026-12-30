@@ -30,7 +30,7 @@
 - **HTML README** — 安全渲染 README 常用的原始 HTML，包括居中容器、行内标签和 `<img>`；支持相对路径图片与 `width`/`height` 属性。
 - **通用代码编辑** — 支持 Markdown、JSON、YAML、TOML、JavaScript/TypeScript、Python、Rust、C/C++、HTML、CSS、XML/SVG 等语言的语法高亮、行号、折叠、自动缩进、括号匹配和查找替换。
 - **编码与保存保真** — 自动识别 UTF-8、UTF-16 LE/BE、GB18030，保留 BOM 与换行符，并通过原子替换写入。
-- **图片预览** — 支持 PNG、JPEG、WebP、GIF、BMP、ICO、AVIF，提供适应窗口、1:1 与缩放；PDF 和二进制文件交给系统默认程序打开。
+- **图片预览** — 支持 PNG、JPEG、WebP、GIF、BMP、ICO、AVIF，提供适应窗口、1:1、工具栏缩放与以指针为锚点的鼠标滚轮缩放（10%–800%）；PDF 和二进制文件交给系统默认程序打开。
 - **Windows 集成** — 安装包会为所有用户添加开始菜单和可选桌面快捷方式、文件右键“用 ShiroView 打开”，并注册到 Windows 的“打开方式”和默认应用列表。
 - **轻量原生外壳** — C++/Win32 宿主加单个内嵌 WebView2 前端，不强制显示侧边栏或文件树，让文档始终处于界面中心。
 - **标签页、查找与大纲** — 多标签、最近文件、文档大纲和查找替换直接可用，不额外占用窗口。
