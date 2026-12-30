@@ -1,0 +1,97 @@
+import type { Text } from '@codemirror/state';
+import type { ShiroEditor } from './editor';
+
+export type LanguageId =
+  | 'markdown'
+  | 'text'
+  | 'json'
+  | 'yaml'
+  | 'toml'
+  | 'javascript'
+  | 'typescript'
+  | 'jsx'
+  | 'tsx'
+  | 'python'
+  | 'rust'
+  | 'cpp'
+  | 'html'
+  | 'css'
+  | 'xml'
+  | 'svg'
+  | 'image';
+
+export type EncodingId = 'utf-8' | 'utf-16le' | 'utf-16be' | 'gb18030' | 'ansi';
+export type EolId = 'crlf' | 'lf' | 'cr';
+
+export interface OpenedFile {
+  id: string;
+  path: string;
+  name: string;
+  kind: 'markdown' | 'text' | 'image';
+  content?: string;
+  dataUrl?: string;
+  mime?: string;
+  size: number;
+  encoding?: EncodingId;
+  encodingLabel?: string;
+  bom?: boolean;
+  eol?: EolId;
+  dirToken?: string;
+}
+
+export interface ImageState {
+  dataUrl: string;
+  mime: string;
+  size: number;
+  zoom: number;
+  fit: boolean;
+  width: number;
+  height: number;
+}
+
+export interface Tab {
+  id: string;
+  path: string | null;
+  name: string;
+  kind: 'markdown' | 'text' | 'image';
+  language: LanguageId;
+  markdownRich: boolean;
+  wrap: boolean;
+  encoding: EncodingId;
+  bom: boolean;
+  eol: EolId;
+  encodingLabel: string;
+  dirToken: string | null;
+  editor: ShiroEditor | null;
+  pane: HTMLElement;
+  dirty: boolean;
+  savedDoc: Text | null;
+  savedMeta: string;
+  image?: ImageState;
+  words: number;
+  chars: number;
+  lines: number;
+}
+
+export interface InitMessage {
+  type: 'init';
+  files: string[];
+  maximized: boolean;
+}
+
+export type HostEvent =
+  | InitMessage
+  | { type: 'windowState'; maximized: boolean }
+  | { type: 'requestClose' };
+
+export interface HostResponse {
+  type: 'response';
+  reqId: number;
+  ok: boolean;
+  data?: unknown;
+  error?: string;
+  code?: string;
+  path?: string;
+}
+
+export interface OpenFileResult extends OpenedFile {}

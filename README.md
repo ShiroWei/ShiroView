@@ -1,0 +1,271 @@
+<div align="center">
+
+<img src="docs/icon.png" alt="ShiroView" width="112">
+
+# ShiroView
+
+**一款启动迅速、界面简洁的 Windows 文件查看与编辑工具。**
+
+像 Sublime Text 一样轻快 · 像 Typora 一样编辑 Markdown · 打开文件就能看、就能改
+
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64-blue)
+![Language](https://img.shields.io/badge/Language-C%2B%2B20-blue)
+![UI](https://img.shields.io/badge/UI-Win32%20%2B%20WebView2-purple)
+![Editor](https://img.shields.io/badge/Editor-CodeMirror%206-5b8def)
+![License](https://img.shields.io/badge/License-MIT-green)
+
+</div>
+
+---
+
+## 界面预览
+
+| 欢迎界面 | Markdown 实时预览 |
+| --- | --- |
+| ![欢迎界面](docs/screenshots/welcome.png) | ![Markdown 实时预览](docs/screenshots/markdown-live.png) |
+| **Markdown 源码模式** | **普通代码编辑** |
+| ![Markdown 源码模式](docs/screenshots/markdown-source.png) | ![代码编辑](docs/screenshots/code.png) |
+| **浅色主题** | **图片预览** |
+| ![浅色主题](docs/screenshots/light.png) | ![图片预览](docs/screenshots/image.png) |
+
+截图均来自本仓库 `samples/` 中文件在真实应用窗口中的渲染结果。
+
+## 核心功能
+
+### Markdown 双模式
+
+- Markdown 文件默认进入**实时预览**，也可以随时通过状态栏或 `Ctrl+Shift+M` 切换到**源码模式**。
+- 两种模式操作的是**同一份 Markdown 源码**：实时预览只隐藏标记并排版内容，光标所在行仍显示原始标记，方便直接编辑。
+- 切换模式不会重建文档，因此光标、编辑状态和撤销历史可以保留。
+- 保存时直接写回原始源码，不会经过 Markdown AST 重新序列化；无关内容、空行、列表标记、引用写法等不会被重排。
+- 实时预览覆盖常用 GFM 语法：标题、粗体、斜体、删除线、行内代码、链接、图片、引用、无序/有序列表、任务列表、围栏代码块、分割线；支持点击任务复选框，支持相对路径本地图片。
+- 大纲、字数统计、Markdown 模式切换、自动换行。
+
+> 说明：Markdown 表格目前以等宽源码形式显示（不会丢失源文本），还不是表格形态的所见即所得；这是首版的已知边界。
+
+### 通用文本与代码编辑
+
+- 自动识别语言与文件类型：
+  - Markdown：`.md`、`.markdown`、`.mdown`、`.mkd`、`.mdx`
+  - JSON / YAML / TOML
+  - JavaScript / TypeScript / JSX / TSX
+  - Python / Rust / C / C++
+  - HTML / CSS / XML / SVG（SVG 作为可编辑标记文本打开）
+  - 普通文本：TXT、LOG 及未知扩展名
+- 语法高亮、行号、代码折叠、缩进、括号匹配、括号自动闭合、基础自动补全。
+- 基于 CodeMirror 的查找与替换，支持区分大小写、正则、全词匹配。
+- 多标签页、标签未保存指示、`Ctrl+Tab` 切换、关闭前未保存确认。
+- 深色 / 浅色主题、字号调节、自动换行切换、状态栏光标位置与字符/字数统计。
+- 右键上下文菜单（撤销、重做、剪切、复制、粘贴、全选、查找、替换）。
+
+### 文件与编码
+
+- 自动识别 UTF-8、UTF-8 BOM、UTF-16 LE、UTF-16 BE、GB18030 / 系统 ANSI 回退。
+- 状态栏可查看当前编码与换行符，并手动切换保存编码或换行符（UTF-8 / UTF-8 BOM / UTF-16 LE / UTF-16 BE / GB18030；CRLF / LF / CR）。
+- 保存时保留原编码、BOM 与换行风格；写入使用“临时文件 + 原子替换”，避免写入失败时破坏原文件。
+- 超过当前编码可表示范围的字符会提示，并支持一键改用 UTF-8 保存。
+- 图片预览：PNG、JPG/JPEG、WebP、GIF、BMP、ICO、AVIF；支持适应窗口、1:1、缩放。
+- 遇到 PDF 或二进制文件时给出明确提示，可选择交给系统默认程序打开，不会崩溃或误当文本加载。
+
+### 轻量界面
+
+- 原生 Win32 窗口 + WebView2 渲染，冷启动窗口先出现，前端打包为单个内嵌 HTML。
+- 无默认侧边栏和文件树；大纲面板按需显示。
+- 自绘标题栏、紧凑标签栏、底部状态栏、主题切换与窗口控制。
+- 应用图标延续 Shiro 系列的白发角色视觉；原图与处理后的图标见 [docs/icon-source.png](docs/icon-source.png) 与 [docs/icon.png](docs/icon.png)。
+
+## 支持范围与当前边界
+
+| 能力 | 状态 |
+| --- | --- |
+| Markdown 实时预览 / 源码双模式 | ✅ 首版完成 |
+| TXT / LOG / 常见代码与配置文件 | ✅ 首版完成 |
+| 查找替换、行号、折叠、多标签 | ✅ 首版完成 |
+| UTF-8 / UTF-16 / GB18030 编码识别与保存 | ✅ 已按字节级用例验证 |
+| 图片预览（PNG/JPG/WebP/GIF 等） | ✅ 首版完成 |
+| 大纲、主题、字号、自动换行 | ✅ 首版完成 |
+| PDF 预览 | ⏳ 规划中，目前提示后用系统程序打开 |
+| CSV / Office / 音视频 | ⏳ 未实现 |
+| Markdown 表格所见即所得 | ⏳ 目前显示源码，不丢格式 |
+| 文件树 / 工作区 | ⏳ 当前不做，保持简洁 |
+| 拖放打开文件、外部文件变更监听 | ⏳ 未实现 |
+| 多窗口 | ⏳ 当前为单窗口多标签 |
+
+其他边界：
+
+- 文本文件上限 32 MB，图片文件上限 64 MB（避免大文件拖慢启动，后续可按需调整）。
+- 混合换行文件会按最多的换行风格归一化保存；常见单风格文件（全部 CRLF 或全部 LF）按原样保留。
+- 实时预览是“源码上的排版层”，不是完整的 Markdown AST 编辑器；因此脚注、数学公式、原始 HTML 渲染等不会做特殊渲染。
+- 没有外部变更监控：文件在别的程序中被修改时，ShiroView 不会自动合并或提示。
+- 应用不联网，不收集或上传文件内容。
+
+## 快速开始
+
+仓库包含可直接打开的示例文件：
+
+- [samples/README.md](samples/README.md) — Markdown 示例（标题、任务、引用、代码块、表格、图片、链接）
+- [samples/config.json](samples/config.json) — JSON
+- [samples/view-mode.ts](samples/view-mode.ts) — TypeScript
+- [samples/tab-model.cpp](samples/tab-model.cpp) — C++
+- [samples/banner.png](samples/banner.png) — 图片预览示例
+
+构建完成后运行：
+
+```powershell
+.\out\x64\Release\ShiroView.exe
+```
+
+也可以直接带文件启动：
+
+```powershell
+.\out\x64\Release\ShiroView.exe .\samples\README.md .\samples\config.json
+```
+
+## 构建
+
+### 环境要求
+
+- Windows 10 / 11 x64
+- Microsoft Edge WebView2 Runtime（Windows 10/11 通常已内置）
+- Visual Studio 2026（项目使用 `PlatformToolset v145`、Windows SDK `10.0.26100.0`）
+  - 如使用 Visual Studio 2022，请在 [src/ShiroView.vcxproj](src/ShiroView.vcxproj) 中把平台工具集改为 `v143`，并选择本机已安装的 Windows SDK
+  - 安装“使用 C++ 的桌面开发”工作负载
+- Node.js 20+ 与 pnpm（仅在重新构建前端时需要）
+- Git Bash / PowerShell 均可用于运行构建脚本
+
+### 一键构建
+
+```powershell
+.\build.ps1 -Configuration Release
+```
+
+脚本会依次：
+
+1. 检查 `packages/Microsoft.Web.WebView2.1.0.4402.50/`，缺失时自动从 NuGet 下载 WebView2 SDK；
+2. 运行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，把编辑器打成单文件前端的 `src/web/dist/index.html`；
+3. 调用 MSBuild 构建 `src/ShiroView.vcxproj`，把前端和图标嵌入资源；
+4. 输出：`out\x64\Release\ShiroView.exe`。
+
+可选参数：
+
+- `-Configuration Debug`
+- `-SkipWeb`：复用已经生成的 `src/web/dist/index.html`
+- `-SkipBootstrap`：禁止自动下载 WebView2 SDK
+- 调试 WebView2 可设置环境变量 `SHIROVIEW_DEBUG_PORT=9333`，应用会开启本地 CDP 端口，便于自动化验证
+
+重新生成图标（需要 `docs/icon-source.png`）：
+
+```powershell
+cd src\web
+pnpm run icon
+```
+
+## 常用快捷键
+
+| 操作 | 快捷键 |
+| --- | --- |
+| 新建 Markdown / 新建纯文本 | `Ctrl+N` / `Ctrl+Alt+N` |
+| 打开文件 | `Ctrl+O` |
+| 保存 / 另存为 | `Ctrl+S` / `Ctrl+Shift+S` |
+| 关闭标签页 | `Ctrl+W` |
+| 切换标签页 | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| 撤销 / 重做 | `Ctrl+Z` / `Ctrl+Y` |
+| 查找 / 替换 | `Ctrl+F` / `Ctrl+H` |
+| 实时预览 / 源码模式 | `Ctrl+Shift+M` |
+| 自动换行 | `Alt+Z` |
+| 显示 / 隐藏大纲 | `Ctrl+Shift+O` |
+| 切换主题 | `Ctrl+Shift+T` |
+| 字号增大 / 减小 / 重置 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| 快捷键一览 | `F1` |
+
+## 设计说明
+
+### 技术栈
+
+- **原生层**：C++20 / Win32 / WebView2 SDK
+  - 窗口、标题栏、系统对话框、WebView2 宿主
+  - 文件读取、编码探测与转换、原子保存
+  - 通过 `WebResourceRequested` 提供内嵌 HTML 与 Markdown 相对路径图片
+  - 单窗口、多标签、无外部进程通信
+- **前端**：TypeScript + Vite + CodeMirror 6
+  - 每个标签持有独立 `EditorView`，切换标签不丢失撤销状态
+  - Markdown 实时预览通过 CodeMirror `ViewPlugin` + 语法树装饰实现
+  - 单文件内嵌产物约 1.08 MB，前端无独立运行时，直接复用系统 WebView2
+
+### 为什么 Markdown 双模式不会重排格式
+
+实时预览和源码模式共用同一个 CodeMirror 文档。所谓“所见即所得”不是把 Markdown 解析成 HTML 再反向序列化，而是：
+
+1. 用 Markdown 语法树定位标题、强调、链接、代码块、任务列表等节点；
+2. 用替换装饰隐藏当前光标行之外的标记符号，用行/文本装饰添加排版样式；
+3. 光标进入某一行时重新显示该行的原始标记；
+4. 保存时直接取当前文档文本写回文件。
+
+因此保存路径上不存在 Markdown → HTML → Markdown 的往返，列表符号、缩进、空行、引用 `>` 的写法等都不会被重排。实现在 [src/web/src/markdownLive.ts](src/web/src/markdownLive.ts)。
+
+### 编码与保存
+
+- 读取时检测 BOM、严格 UTF-8、UTF-16，再回退到系统 ANSI 代码页（CP936 环境下按 GB18030 处理）。
+- 内部编辑器文档统一为 UTF-16 JS 字符串 + LF 换行；保存时按标签的编码、BOM、换行设置重新编码。
+- 写入使用同目录临时文件、`FlushFileBuffers` 和 `MoveFileExW(REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`。
+
+相关源码：[src/FileService.cpp](src/FileService.cpp)、[src/main.cpp](src/main.cpp)。
+
+## 目录结构
+
+```text
+ShiroView/
+├─ src/
+│  ├─ main.cpp              # Win32 窗口、WebView2 宿主、消息桥与文件操作调度
+│  ├─ FileService.cpp/.h    # 编码探测、转换、原子保存
+│  ├─ ShiroView.rc / .ico   # 图标与内嵌前端资源
+│  ├─ ShiroView.vcxproj
+│  └─ web/
+│     ├─ src/
+│     │  ├─ main.ts         # 应用状态、标签、菜单、状态栏、模态、最近文件
+│     │  ├─ editor.ts       # CodeMirror 配置与双模式切换
+│     │  ├─ markdownLive.ts # Markdown 实时预览装饰
+│     │  ├─ languages.ts    # 语言识别与语法支持
+│     │  ├─ theme.ts        # 高亮与编辑器主题
+│     │  └─ styles.css      # 界面主题与排版
+│     ├─ scripts/generate-icon.mjs
+│     └─ package.json
+├─ samples/                 # 可直接打开的示例文件
+├─ docs/                    # 图标、截图与验证记录
+├─ third_party/webview2/    # WebView2 SDK 许可全文
+├─ build.ps1
+├─ ShiroView.sln
+├─ THIRD_PARTY_NOTICES.md
+└─ LICENSE
+```
+
+## 验证记录
+
+详细验证过程、环境、结果与残留风险见 [docs/verification.md](docs/verification.md)。
+
+已完成的真实应用验证包括：
+
+- Markdown 实时预览、光标行显示标记、实时预览/源码切换保留光标与撤销历史；
+- 保存后按字节比较原始 Markdown，确认除用户输入外无重排，CRLF 保留；
+- UTF-16 LE、GB18030 文件的读取、修改、保存与 BOM 保留；
+- 多标签启动与切换、代码语法高亮、查找替换、大纲跳转；
+- 编码/换行菜单、主题切换、图片缩放、剪贴板右键菜单；
+- 未保存关闭提示、取消关闭、保存后退出、`WM_CLOSE` 二次触发、最大化/还原；
+- PDF / 二进制文件的降级提示，以及中文界面下的快捷键/关于弹窗。
+
+启动耗时（自动化测量，含 Playwright/CDP 连接开销）：从进程启动到编辑器可用约 **0.9 秒**（冷、热用户数据目录均低于 1 秒）。
+
+未完全自动化验证的部分：原生“另存为”文件对话框内的路径选择（对话框本身已确认能打开）、标题栏拖拽/双击最大化的真实鼠标手感、原生边缘拖拽缩放、多显示器混合 DPI 下的窗口位置恢复。这些逻辑已实现，但需要在真实桌面交互中人工复核。
+
+## 后续方向
+
+- PDF 预览（优先）
+- Markdown 表格的表格化渲染与单元格编辑
+- 文件树 / 大纲增强、外部文件变更提示
+- 拖放打开文件、更多编码选择（如 Big5、Shift_JIS、EUC-KR）
+- CSV / Office / 音视频按需扩展
+- 与 ShiroLauncher、ShiroAgent 的联动（先保持 ShiroView 独立完整）
+
+## 许可证
+
+项目采用 [MIT License](LICENSE)。第三方组件与许可全文见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
