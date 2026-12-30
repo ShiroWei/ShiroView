@@ -1,13 +1,15 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30
-验证对象：ShiroView 0.1.0，首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom` 与第六轮 `feat/image-pan-formats`
+验证对象：ShiroView 0.2.0（历轮为 0.1.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats` 与第七轮 `feat/file-type-icons`
 
 > 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）、第五轮（图片预览滚轮缩放）与第六轮（图片拖拽平移与格式适配）的记录见文末。
 >
 > 当前安装包已改为机器级安装（Program Files + 管理员权限 + HKLM）。第二、三轮中“按用户安装”“无需管理员权限”“`%LOCALAPPDATA%\Programs\ShiroView`”“HKCU”等安装记录仅代表当时版本；当前版本的安装权限与范围以第四轮为准。
 >
-> 自第六轮起安装包注册 100 个扩展名；此前二至五轮记录中的 49 个为当时版本。
+> 第五轮为 49 个扩展名，第六轮为 100 个；第七轮加入 `.pdf` 与 `.epub` 后为 102 个。此前记录中的数量仅代表当时版本。
+>
+> 第一轮“PDF / 二进制降级”中的 PDF 项仅代表 0.1.0；0.2.0 起 PDF 与 EPUB 由内置只读阅读器打开，见第七轮。
 
 ## 环境
 
@@ -15,7 +17,7 @@
 - Microsoft Edge WebView2 Runtime 159.0.4402.78
 - Visual Studio 18（MSVC v145，Windows SDK 10.0.26100.0）
 - Node.js 26.5.1、pnpm 12.5.1
-- Vite 8.4.6、TypeScript 7.1.2、CodeMirror 6 系列
+- Vite 8.4.6、TypeScript 7.1.2、CodeMirror 6 系列、epub.js 0.3.93
 - 测试方式：应用真实启动 + 启用 `SHIROVIEW_DEBUG_PORT` 后通过 Chrome DevTools Protocol（Playwright）驱动 WebView2；随后关闭应用。未使用模拟渲染。
 
 ## 构建验证
@@ -331,3 +333,34 @@ warm user-data: cdp=486ms editorReady=879ms
 - 日志与截图：`verification/pan-formats-round6/test-pan.log`、`test-extra-formats.log`、`test-image-formats.log`、`test-wheel-regression.log`、`static-associations.log`、`pan-drag.png`
 - 归档测试脚本：`verification/scripts/test-image-pan.mjs`、`test-extra-formats.mjs`、`test-image-formats.mjs`、`test-image-wheel.mjs`
 - 安装包扩展名生成脚本：`verification/scripts/sync-installer-formats-round6.mjs`
+
+## 第七轮验证：文件图标、PDF 与 EPUB 阅读、版本 0.2.0（2026-12-31）
+
+用户要求按提供的图标网格接入文件图标，并明确“PDF 要实现，EPUB 可以参考这个实现，把这几个能看的都做一个”。被测分支：`feat/file-type-icons`。
+
+### 实现摘要
+
+- 文件图标：从用户提供的 35 格网格采用 31 个清单图标并追加网格中的 PDF 图标；网格缺少 EPUB 图标，使用同视觉语言的临时展开书本图标。共 33 个 96×96 透明 PNG，标签页与最近文件以 18px 显示；JSX/TSX/SVG 的别名映射保留。
+- 图标识别修复：最近文件之前对栅格图片错误使用文本图标；`detectLanguage` 加入图片扩展名后，最近文件里的图片正确显示 `image` 图标。
+- PDF：宿主支持 `.pdf`（128 MB 上限），通过 `/doc/` 资源 URL 提供文件；前端取回 Blob 后由 WebView2 内置 PDF 查看器渲染，保留页码跳转、缩放等内置工具栏能力。
+- EPUB：接入 `epubjs@0.3.93`，以 ArrayBuffer 解析真实 EPUB 包，渲染到禁用书内脚本的 iframe；提供章节分页、目录跳转、上一页/下一页、章节状态栏；文件只读。
+- 格式注册：文件对话框“支持的文件”和安装包注册扩展名均扩展到 102 个，新增 `.pdf`、`.epub` 及独立“PDF / EPUB”过滤器。
+- 版本：`build.ps1`、`installer/ShiroView.iss`、`src/app.manifest`、`src/web/package.json`、前端 `APP_VERSION` 与关于对话框统一为 `0.2.0`；安装包与发布文件名使用 `ShiroView-0.2.0-*`。
+- 构建配置：为 epub.js 引入的 `core-js`/`es5-ext` 保留 `src/web/pnpm-workspace.yaml` 的显式 `allowBuilds` 策略；临时 Playwright 测试依赖不进入项目依赖。
+
+### 验证结果
+
+- `pnpm run typecheck` 通过；`pnpm run build` 生成单文件前端 1,992.72 kB（gzip 897.36 kB）；原生 MSBuild 构建通过。
+- 文件图标真实 WebView2 测试 **38/38**：33 个图标资源存在；33 个真实文件标签均使用正确 `iconId`（含 JSX→javascript、TSX→typescript、SVG→image）；图标均实际加载（naturalWidth=96）；无旧 SVG 文件图标；无 page/console error。见 `verification/file-icons-round7/final-icons.log`。
+- 版本与最近文件真实检查：无文件启动时状态栏显示 `ShiroView 0.2.0`；最近文件图标实际加载，包含 `pdf`/`epub`/`image`；无 page/console error。见 `final-version.log`、`version-0.2.0.png`。
+- PDF/EPUB 真实阅读测试 **11/11**：PDF/EPUB 标签分别使用 `pdf`/`epub` 图标；真实 EPUB 3 示例在 iframe 中渲染；目录打开并列出两章；目录点击跳到第二章；上一页回到第一章；章节标签与状态栏更新；PDF 与 EPUB 状态栏模式正确；无意外 page/console error。测试保留 1 条已知第三方警告：`epub.js` 在 `index.html:21` 注册 `unload` 监听，WebView2 权限策略记录 `Permissions policy violation: unload is not allowed in this document.`，不影响显示或翻页。见 `final-pdf-epub.log`、`epub-viewer.png`、`pdf-viewer.png`。
+- 特殊路径真实测试：中文加空格文件名 `阅读 测试.pdf`、`阅读 示例.epub` 均能通过 `/doc/` 编码路径打开；EPUB 第一章渲染、PDF object URL 生成。见 `final-viewer-paths.log`。
+- 静态同步检查全部通过：`SupportedTypes=102`、`Capabilities\FileAssociations=102` 且两组一致唯一；文件对话框支持过滤器 102 且与安装包一致；图片过滤器 14；PDF/EPUB 过滤器 2；所有版本点均为 `0.2.0`；项目依赖中无 Playwright；许可证文件存在。见 `final-static.log`。
+- 完整执行 `.\build.ps1 -Configuration Release -Installer` 通过：`out\installer\ShiroView-0.2.0-Setup.exe`，约 7.3 MB。见 `final-installer-build.log`。
+- 本轮未重跑前几轮 179 条回归断言；改动集中在图标映射、文档阅读、资源路由、格式注册和版本。安装包的真实 UAC 安装/升级/卸载验证仍受当前非提升会话限制，未执行；此前的旧机器副本保持不动。
+
+### 证据
+
+- 日志与截图：`verification/file-icons-round7/final-icons.log`、`final-version.log`、`final-pdf-epub.log`、`final-viewer-paths.log`、`final-static.log`、`final-installer-build.log`、`tab-icons.png`、`version-0.2.0.png`、`epub-viewer.png`、`pdf-viewer.png`
+- 测试脚本：`verification/scripts/test-file-icons.mjs`、`test-pdf-epub.mjs`、`test-viewer-paths.mjs`、`test-version-round7.mjs`、`check-release-static-round7.mjs`
+- 错误归因：`verification/errors/2026-12-31-pnpm-ignored-builds.md`、`2026-12-31-static-filter-comparison.md`

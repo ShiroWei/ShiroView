@@ -309,6 +309,17 @@ bool ImageMimeForExtension(const std::string& extension, std::string& mime)
     return true;
 }
 
+bool BookMimeForExtension(const std::string& extension, std::string& mime)
+{
+    if (extension == ".pdf")
+        mime = "application/pdf";
+    else if (extension == ".epub")
+        mime = "application/epub+zip";
+    else
+        return false;
+    return true;
+}
+
 bool IsImagePath(const std::filesystem::path& path)
 {
     std::string mime;
@@ -374,8 +385,10 @@ bool ReadBinaryFile(const std::filesystem::path& path, uint64_t limit, std::vect
     if (size > limit)
     {
         errorCode = "too_large";
-        error = limit <= kMaxTextBytes ? "文件超过 32 MB，当前版本暂不支持作为文本打开。"
-                                       : "图片超过 64 MB，当前版本暂不支持预览。";
+        error = limit <= kMaxTextBytes
+                    ? "文件超过 32 MB，当前版本暂不支持作为文本打开。"
+                    : (limit <= kMaxImageBytes ? "图片超过 64 MB，当前版本暂不支持预览。"
+                                               : "文件超过 128 MB，当前版本暂不支持预览或阅读。");
         return false;
     }
 

@@ -10,6 +10,7 @@ namespace shiro
 {
 inline constexpr uint64_t kMaxTextBytes = 32ull * 1024ull * 1024ull;
 inline constexpr uint64_t kMaxImageBytes = 64ull * 1024ull * 1024ull;
+inline constexpr uint64_t kMaxDocumentBytes = 128ull * 1024ull * 1024ull;
 
 struct TextFile
 {
@@ -45,6 +46,7 @@ std::string EncodingLabel(std::string_view encoding, bool bom);
 std::wstring Base64Encode(const std::vector<uint8_t>& data);
 bool IsMarkdownExtension(const std::string& extension);
 bool ImageMimeForExtension(const std::string& extension, std::string& mime);
+bool BookMimeForExtension(const std::string& extension, std::string& mime);
 bool IsImagePath(const std::filesystem::path& path);
 bool IsPdfPath(const std::filesystem::path& path);
 bool ReadBinaryFile(const std::filesystem::path& path, uint64_t limit, std::vector<uint8_t>& out,

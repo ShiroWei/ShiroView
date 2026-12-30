@@ -201,6 +201,24 @@ export function detectLanguage(fileName: string): LanguageId {
   const dot = lower.lastIndexOf('.');
   const ext = dot >= 0 ? lower.slice(dot) : '';
   switch (ext) {
+    case '.png':
+    case '.apng':
+    case '.jpg':
+    case '.jpeg':
+    case '.jfif':
+    case '.jpe':
+    case '.pjpeg':
+    case '.pjp':
+    case '.webp':
+    case '.gif':
+    case '.bmp':
+    case '.ico':
+    case '.avif':
+      return 'image';
+    case '.pdf':
+      return 'pdf';
+    case '.epub':
+      return 'epub';
     case '.md':
     case '.markdown':
     case '.mdown':
@@ -328,6 +346,10 @@ export function languageLabel(language: LanguageId): string {
       return 'Markdown';
     case 'text':
       return '纯文本';
+    case 'pdf':
+      return 'PDF';
+    case 'epub':
+      return 'EPUB';
     case 'json':
       return 'JSON';
     case 'yaml':
@@ -356,6 +378,8 @@ export function languageLabel(language: LanguageId): string {
       return 'XML';
     case 'svg':
       return 'SVG';
+    case 'image':
+      return '图片';
     case 'shell':
       return 'Shell';
     case 'powershell':

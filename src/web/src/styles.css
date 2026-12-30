@@ -499,8 +499,8 @@ kbd {
 
 .tab-icon-wrap {
   position: relative;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: none;
   display: flex;
   align-items: center;
@@ -509,6 +509,11 @@ kbd {
 
 .tab-icon {
   display: flex;
+}
+
+.file-type-icon {
+  display: block;
+  flex: none;
 }
 
 .tab-icon svg {
@@ -1556,6 +1561,145 @@ kbd {
   margin: auto;
   color: var(--muted);
   font-size: 13px;
+}
+
+.book-pane-wrap {
+  flex-direction: column;
+}
+
+.pdf-frame {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--canvas-bg);
+}
+
+.book-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 42px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--panel-bg);
+}
+
+.book-tool {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.book-tool:hover:not(:disabled),
+.book-toc-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.book-tool.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.book-tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.book-label {
+  min-width: 0;
+  margin-left: 6px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.epub-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.epub-toc {
+  flex: none;
+  width: 252px;
+  max-width: 40%;
+  padding: 6px 0;
+  overflow: auto;
+  border-right: 1px solid var(--border-soft);
+  background: var(--panel-bg);
+}
+
+.book-toc-item {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-toc-empty {
+  padding: 12px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.epub-reader {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--editor-bg);
+}
+
+.epub-reader iframe {
+  border: 0;
+}
+
+.book-loading,
+.book-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.book-error {
+  flex-direction: column;
+  gap: 6px;
+}
+
+.book-error-title {
+  color: var(--text-soft);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.book-error-text {
+  max-width: 560px;
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 /* CodeMirror base and syntax colors */

@@ -742,14 +742,14 @@ private:
 
         if (path.rfind(L"/doc/", 0) == 0)
         {
-            ServeDocumentImage(args, path.substr(5));
+            ServeDocumentFile(args, path.substr(5));
             return;
         }
 
         Serve(args, nullptr, 0, 404, L"Not Found", L"Content-Type: text/plain; charset=utf-8\r\n");
     }
 
-    void ServeDocumentImage(ICoreWebView2WebResourceRequestedEventArgs* args, std::wstring_view requestPath)
+    void ServeDocumentFile(ICoreWebView2WebResourceRequestedEventArgs* args, std::wstring_view requestPath)
     {
         const auto slash = requestPath.find(L'/');
         if (slash == std::wstring_view::npos)
@@ -781,7 +781,9 @@ private:
         }
 
         std::string mime;
-        if (!shiro::ImageMimeForExtension(shiro::ExtensionOf(relativePath), mime))
+        const std::string extension = shiro::ExtensionOf(relativePath);
+        const bool image = shiro::ImageMimeForExtension(extension, mime);
+        if (!image && !shiro::BookMimeForExtension(extension, mime))
         {
             Serve(args, nullptr, 0, 404, L"Not Found", L"Content-Type: text/plain; charset=utf-8\r\n");
             return;
@@ -790,13 +792,16 @@ private:
         std::vector<uint8_t> bytes;
         std::string error;
         std::string code;
-        if (!shiro::ReadBinaryFile(file, shiro::kMaxImageBytes, bytes, error, code))
+        const uint64_t limit = image ? shiro::kMaxImageBytes : shiro::kMaxDocumentBytes;
+        if (!shiro::ReadBinaryFile(file, limit, bytes, error, code))
         {
             Serve(args, nullptr, 0, 404, L"Not Found", L"Content-Type: text/plain; charset=utf-8\r\n");
             return;
         }
-        const std::wstring headers = L"Content-Type: " + shiro::Utf8ToWide(mime) +
+        std::wstring headers = L"Content-Type: " + shiro::Utf8ToWide(mime) +
             L"\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\n";
+        if (!image)
+            headers += L"Content-Disposition: inline\r\n";
         Serve(args, bytes.data(), bytes.size(), 200, L"OK", headers.c_str());
     }
 
@@ -1013,7 +1018,8 @@ private:
             dialog->SetOptions(options);
             dialog->SetTitle(L"打开文件");
             const COMDLG_FILTERSPEC filters[] = {
-                { L"支持的文件", L"*.md;*.markdown;*.mdown;*.mkd;*.mdx;*.txt;*.log;*.json;*.jsonc;*.json5;*.yaml;*.yml;*.toml;*.js;*.mjs;*.cjs;*.jsx;*.ts;*.mts;*.cts;*.tsx;*.py;*.pyw;*.rs;*.c;*.h;*.cc;*.cpp;*.cxx;*.hpp;*.hh;*.hxx;*.ino;*.html;*.htm;*.css;*.scss;*.xml;*.xaml;*.plist;*.svg;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.ico;*.avif;*.mkdn;*.mdwn;*.mdtxt;*.rmd;*.jsonl;*.ndjson;*.geojson;*.har;*.xhtml;*.xsd;*.xsl;*.xslt;*.ipp;*.tpp;*.inl;*.pyi;*.sass;*.less;*.jfif;*.jpe;*.pjpeg;*.pjp;*.apng;*.sh;*.bash;*.zsh;*.ksh;*.ps1;*.psm1;*.psd1;*.go;*.java;*.cs;*.kt;*.kts;*.scala;*.sc;*.sbt;*.dart;*.rb;*.rake;*.gemspec;*.swift;*.lua;*.pl;*.pm;*.r;*.sql;*.diff;*.patch;*.dockerfile" },
+                { L"支持的文件", L"*.md;*.markdown;*.mdown;*.mkd;*.mdx;*.txt;*.log;*.json;*.jsonc;*.json5;*.yaml;*.yml;*.toml;*.js;*.mjs;*.cjs;*.jsx;*.ts;*.mts;*.cts;*.tsx;*.py;*.pyw;*.rs;*.c;*.h;*.cc;*.cpp;*.cxx;*.hpp;*.hh;*.hxx;*.ino;*.html;*.htm;*.css;*.scss;*.xml;*.xaml;*.plist;*.svg;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.ico;*.avif;*.mkdn;*.mdwn;*.mdtxt;*.rmd;*.jsonl;*.ndjson;*.geojson;*.har;*.xhtml;*.xsd;*.xsl;*.xslt;*.ipp;*.tpp;*.inl;*.pyi;*.sass;*.less;*.jfif;*.jpe;*.pjpeg;*.pjp;*.apng;*.sh;*.bash;*.zsh;*.ksh;*.ps1;*.psm1;*.psd1;*.go;*.java;*.cs;*.kt;*.kts;*.scala;*.sc;*.sbt;*.dart;*.rb;*.rake;*.gemspec;*.swift;*.lua;*.pl;*.pm;*.r;*.sql;*.diff;*.patch;*.dockerfile;*.pdf;*.epub" },
+                { L"PDF / EPUB", L"*.pdf;*.epub" },
                 { L"Markdown", L"*.md;*.markdown;*.mdown;*.mkd;*.mdx;*.mkdn;*.mdwn;*.mdtxt;*.rmd" },
                 { L"图片", L"*.png;*.jpg;*.jpeg;*.jfif;*.jpe;*.pjpeg;*.pjp;*.webp;*.gif;*.bmp;*.ico;*.avif;*.apng;*.svg" },
                 { L"所有文件", L"*.*" },
@@ -1144,9 +1150,25 @@ private:
             SendResponse(reqId, data);
             return;
         }
-        if (shiro::IsPdfPath(path))
+        std::string bookMime;
+        if (shiro::BookMimeForExtension(extension, bookMime))
         {
-            SendErrorWithPath(reqId, "PDF 预览将在后续版本提供。", "unsupported", path);
+            std::error_code sizeError;
+            const uintmax_t bookSize = std::filesystem::file_size(path, sizeError);
+            if (sizeError || bookSize > shiro::kMaxDocumentBytes)
+            {
+                SendErrorWithPath(reqId, "文件超过 128 MB，当前版本暂不支持预览或阅读。", "too_large", path);
+                return;
+            }
+            JsonObject data;
+            SetString(data, L"id", L"f" + std::to_wstring(nextFileId_++));
+            SetString(data, L"path", path.wstring());
+            SetString(data, L"name", path.filename().wstring());
+            SetString(data, L"kind", extension == ".pdf" ? L"pdf" : L"epub");
+            SetString(data, L"mime", shiro::Utf8ToWide(bookMime));
+            SetNumber(data, L"size", static_cast<double>(bookSize));
+            SetString(data, L"dirToken", TokenForFolder(path.parent_path()));
+            SendResponse(reqId, data);
             return;
         }
 

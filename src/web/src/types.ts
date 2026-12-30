@@ -34,7 +34,9 @@ export type LanguageId =
   | 'sql'
   | 'diff'
   | 'dockerfile'
-  | 'image';
+  | 'image'
+  | 'pdf'
+  | 'epub';
 
 export type EncodingId = 'utf-8' | 'utf-16le' | 'utf-16be' | 'gb18030' | 'ansi';
 export type EolId = 'crlf' | 'lf' | 'cr';
@@ -43,7 +45,7 @@ export interface OpenedFile {
   id: string;
   path: string;
   name: string;
-  kind: 'markdown' | 'text' | 'image';
+  kind: 'markdown' | 'text' | 'image' | 'pdf' | 'epub';
   content?: string;
   dataUrl?: string;
   mime?: string;
@@ -65,11 +67,17 @@ export interface ImageState {
   height: number;
 }
 
+export interface BookState {
+  size: number;
+  mime: string;
+  chapter?: string;
+}
+
 export interface Tab {
   id: string;
   path: string | null;
   name: string;
-  kind: 'markdown' | 'text' | 'image';
+  kind: 'markdown' | 'text' | 'image' | 'pdf' | 'epub';
   language: LanguageId;
   markdownRich: boolean;
   wrap: boolean;
@@ -84,6 +92,8 @@ export interface Tab {
   savedDoc: Text | null;
   savedMeta: string;
   image?: ImageState;
+  book?: BookState;
+  dispose?: () => void;
   words: number;
   chars: number;
   lines: number;

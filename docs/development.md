@@ -34,7 +34,7 @@
 2. 运行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，生成 `src/web/dist/index.html`；
 3. 调用 MSBuild 构建 `src/ShiroView.vcxproj`，把前端和图标嵌入资源；
 4. 输出 `out\x64\Release\ShiroView.exe`；
-5. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.1.0-Setup.exe`。
+5. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.2.0-Setup.exe`。
 
 可选参数：
 
@@ -72,12 +72,13 @@ pnpm run icon
 
 ## 架构
 
-- **原生层**：C++20 / Win32 / WebView2 SDK。负责窗口、标题栏、系统对话框、文件读取、编码探测与转换、原子保存，以及通过 `WebResourceRequested` 提供内嵌前端与 Markdown 相对路径图片。
-- **前端**：TypeScript + Vite + CodeMirror 6。每个标签页持有独立 `EditorView`；前端打包为单个内嵌 HTML 文件，直接复用系统的 WebView2 运行时。
+- **原生层**：C++20 / Win32 / WebView2 SDK。负责窗口、标题栏、系统对话框、文件读取、编码探测与转换、原子保存，以及通过 `WebResourceRequested` 提供内嵌前端、Markdown 相对路径图片和 PDF/EPUB 阅读资源。
+- **前端**：TypeScript + Vite + CodeMirror 6 + epub.js。每个文本标签页持有独立 `EditorView`；前端打包为单个内嵌 HTML 文件，直接复用系统的 WebView2 运行时。
 - **Markdown 双模式**：实时预览和源码模式编辑同一个 CodeMirror 文档。行内元素由 `ViewPlugin` 装饰；顶层代码块与表格由 `StateField` 渲染为 block widget；切换模式只重配 compartment，不重建文档，因此光标和撤销历史保留。
 - **保存保真**：保存直接取当前文档文本写回，不做 Markdown → HTML → Markdown 的往返转换。代码卡片、表格和原始 HTML 是显示层，不修改源文本。
 - **原始 HTML**：单行 `HTMLBlock` 经 allowlist 清洗后渲染为 DOM；`<div align="...">` 容器通过全文档扫描为内部行应用居中对齐；行内 `HTMLTag` 隐藏并应用对应样式。`<script>`、`<style>`、`<iframe>`、表单控件、`on*` 事件属性和 `style` 会被移除。
 - **图片**：Markdown 图片和 HTML `<img>` 共用相对路径、远程 URL 与本地 `/doc/` 解析；支持 HTML `width`/`height`，加载失败显示 `alt` 回退。
+- **PDF 与 EPUB**：宿主把 PDF/EPUB 作为只读文档返回 `/doc/` 资源 URL；PDF 在前端取回为 Blob 后交给 WebView2 内置 PDF 查看器；EPUB 由 epub.js 解析为只读分页阅读器，提供目录、上一页和下一页，书内脚本被禁用。
 - **编码与保存**：读取时检测 BOM、UTF-8、UTF-16 和 ANSI/GB18030 回退；保存时按标签的编码、BOM 和换行设置重新编码，使用同目录临时文件、`FlushFileBuffers` 和 `MoveFileExW(REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`。
 
 ## 常用快捷键
@@ -104,22 +105,23 @@ pnpm run icon
 
 - **Markdown**：`.md`、`.markdown`、`.mdown`、`.mkd`、`.mdx`、`.mkdn`、`.mdwn`、`.mdtxt`、`.rmd`
 - **图片**：`.png`、`.apng`、`.jpg`、`.jpeg`、`.jfif`、`.jpe`、`.pjpeg`、`.pjp`、`.webp`、`.gif`、`.bmp`、`.ico`、`.avif`、`.svg`
+- **PDF 与 EPUB**：`.pdf`、`.epub`，只读预览
 - **配置与数据**：JSON/JSONC/JSON5/JSONL/NDJSON/GeoJSON/HAR、YAML/YML、TOML、XML/XAML/PLIST/XSD/XSL/XSLT、HTML/HTM/XHTML、CSS/SCSS/Sass/Less
 - **代码**：JavaScript/TypeScript/JSX/TSX、Python/PYI、Rust、C/C++（含 IPP/TPP/INL）、C#、Java、Kotlin、Scala、Dart、Go、Ruby、Swift、Lua、Perl、R、Shell、PowerShell、SQL、Diff/Patch、Dockerfile
 - **文本**：`.txt`、`.log` 及任意其他文本文件
 
-安装包注册了上述 100 个扩展名（`.svg` 按图片预览打开）。未识别的文本文件仍按纯文本打开。
+安装包注册了上述 102 个扩展名（`.svg` 按图片预览打开）。未识别的文本文件仍按纯文本打开。
 
 ## 已知边界
 
-- PDF 预览尚未实现，目前提供提示并使用系统默认程序打开；CSV、Office 和音视频尚未支持；TIFF、HEIC、PSD、JPEG XL 等需要额外解码器的图片格式尚未适配。
+- PDF 阅读依赖 WebView2 Runtime 的内置 PDF 查看器；EPUB 阅读器基于 epub.js，当前只读，禁用书内脚本，尚未对加密/DRM 电子书和全部 EPUB 3.3 特性做完整验证；CSV、Office 和音视频尚未支持；TIFF、HEIC、PSD、JPEG XL 等需要额外解码器的图片格式尚未适配。
 - SVG 以图片预览打开，暂不提供源码编辑切换。
 - 新增的独立语言高亮复用已打包的 CodeMirror legacy modes，未新增 PHP、CMake、LaTeX 等语法包。
 - Markdown 代码块和表格的卡片渲染只处理顶层块，嵌套在引用或列表中的块回退为源码样式；表格暂不支持直接编辑单元格。
 - 原始 HTML 的块级渲染只处理单行块；跨多行、无空行分隔的 HTML 块仍显示源码。复杂 HTML 块标签会被展开为子内容，HTML `<a>` 只显示文本与 `title`，不触发导航。
 - Markdown 徽章等行内图片按源文件行显示，不会自动合并成 GitHub 风格的单行。
 - 块级预扫描上限为 4 MB 文档；超过后代码块/表格回退为源码样式，仍可编辑。
-- 文本文件上限 32 MB，图片文件上限 64 MB。
+- 文本文件上限 32 MB，图片文件上限 64 MB，PDF/EPUB 上限 128 MB。
 - 没有外部文件变更监控、拖放打开或多窗口；目前为单窗口多标签。
 - 应用自身不含遥测，也不会上传文件内容；Markdown 中的 `http(s)` 远程图片会按 WebView2 默认行为加载。
 

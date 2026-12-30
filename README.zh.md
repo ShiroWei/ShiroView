@@ -16,7 +16,7 @@
 ![Editor](https://img.shields.io/badge/Editor-CodeMirror%206-5b8def)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-**打开即看 · 编辑 Markdown · 保留原文 · 启动即用**
+**打开即看 · 编辑 Markdown · 阅读 PDF/EPUB · 保留原文 · 启动即用**
 
 </div>
 
@@ -30,7 +30,8 @@
 - **HTML README** — 安全渲染 README 常用的原始 HTML，包括居中容器、行内标签和 `<img>`；支持相对路径图片与 `width`/`height` 属性。
 - **通用代码编辑** — 支持 Markdown、JSON、YAML、TOML、JavaScript/TypeScript、Python、Rust、C/C++、C#、Java、Kotlin、Scala、Dart、Go、Ruby、Swift、Lua、Perl、R、Shell、PowerShell、SQL、Diff、Dockerfile、HTML、CSS、XML 等语言的语法高亮、行号、折叠、自动缩进、括号匹配和查找替换。
 - **编码与保存保真** — 自动识别 UTF-8、UTF-16 LE/BE、GB18030，保留 BOM 与换行符，并通过原子替换写入。
-- **图片预览** — 支持 PNG、JPEG（含 JFIF/JPE/PJPEG/PJP）、WebP、GIF、BMP、ICO、AVIF、APNG 与 SVG，提供适应窗口、1:1、工具栏缩放、以指针为锚点的鼠标滚轮缩放（10%–800%），放大后可按住拖动平移；PDF 和二进制文件交给系统默认程序打开。
+- **图片预览** — 支持 PNG、JPEG（含 JFIF/JPE/PJPEG/PJP）、WebP、GIF、BMP、ICO、AVIF、APNG 与 SVG，提供适应窗口、1:1、工具栏缩放、以指针为锚点的鼠标滚轮缩放（10%–800%），放大后可按住拖动平移；其他二进制格式仍通过现有提示处理。
+- **PDF 与 EPUB 阅读** — 内置 PDF 查看器支持页面显示、缩放与页码跳转；EPUB 阅读器支持章节分页、目录跳转和上一页/下一页。两者都以只读方式打开，不修改原文件。
 - **Windows 集成** — 安装包会为所有用户添加开始菜单和可选桌面快捷方式、文件右键“用 ShiroView 打开”，并注册到 Windows 的“打开方式”和默认应用列表。
 - **轻量原生外壳** — C++/Win32 宿主加单个内嵌 WebView2 前端，不强制显示侧边栏或文件树，让文档始终处于界面中心。
 - **标签页、查找与大纲** — 多标签、最近文件、文档大纲和查找替换直接可用，不额外占用窗口。
@@ -91,7 +92,8 @@ ShiroView 从以下优秀项目中获得启发：
 
 - [ShiroLauncher](https://github.com/ShiroWei/ShiroLauncher) — README 结构、产品展示和 Windows 集成方式。
 - [CodeMirror](https://codemirror.net/) / [Lezer](https://lezer.codemirror.net/) — 编辑器框架、Markdown 解析与语法高亮。
-- [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) — 原生宿主中的 Web 界面。
+- [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) — 原生宿主中的 Web 界面与内嵌 PDF 查看器。
+- [epub.js](https://github.com/futurepress/epub.js) — EPUB 解析与渲染。
 - [Vite](https://vite.dev/) — 单文件前端构建。
 - [Inno Setup](https://jrsoftware.org/isinfo.php) — Windows 安装程序。
 

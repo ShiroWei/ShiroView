@@ -1,10 +1,10 @@
-﻿; ShiroView Windows 安装包（Inno Setup 7）
+; ShiroView Windows 安装包（Inno Setup 7）
 ; 构建： build.ps1 -Configuration Release -Installer
-; 输出： out\installer\ShiroView-0.1.0-Setup.exe
+; 输出： out\installer\ShiroView-0.2.0-Setup.exe
 
 #define MyAppName "ShiroView"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "0.2.0"
 #endif
 #define MyAppPublisher "Shiro_Wei"
 
@@ -60,6 +60,8 @@ Source: "..\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs 
 Source: "..\samples\*"; DestDir: "{app}\samples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\third_party\webview2\*"; DestDir: "{app}\third_party\webview2"; Flags: ignoreversion
 Source: "..\third_party\inno\*"; DestDir: "{app}\third_party\inno"; Flags: ignoreversion
+Source: "..\third_party\epubjs\*"; DestDir: "{app}\third_party\epubjs"; Flags: ignoreversion
+Source: "..\third_party\localforage\*"; DestDir: "{app}\third_party\localforage"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\ShiroView"; Filename: "{app}\ShiroView.exe"; IconFilename: "{app}\ShiroView.exe"; Comment: "启动 ShiroView"
@@ -180,6 +182,8 @@ Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"
 Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".diff"; ValueData: ""; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".patch"; ValueData: ""; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".dockerfile"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".pdf"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".epub"; ValueData: ""; Tasks: associations
 
 ; 默认应用（Capabilities）
 Root: HKLM; Subkey: "Software\ShiroView"; ValueType: string; ValueName: "InstallVersion"; ValueData: "{#MyAppVersion}"; Flags: uninsdeletekey; Tasks: associations
@@ -287,6 +291,8 @@ Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueTyp
 Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".diff"; ValueData: "ShiroView.Document"; Tasks: associations
 Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".patch"; ValueData: "ShiroView.Document"; Tasks: associations
 Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".dockerfile"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".epub"; ValueData: "ShiroView.Document"; Tasks: associations
 
 ; 命令行可通过 ShiroView 启动
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\ShiroView.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroView.exe"; Flags: uninsdeletekey

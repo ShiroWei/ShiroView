@@ -16,7 +16,7 @@
 ![Editor](https://img.shields.io/badge/Editor-CodeMirror%206-5b8def)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-**Open Files · Edit Markdown · Preserve Source · Start Instantly**
+**Open Files · Edit Markdown · Read PDF/EPUB · Preserve Source · Start Instantly**
 
 </div>
 
@@ -30,7 +30,8 @@
 - **HTML READMEs** — Raw HTML used by README layouts, including centered containers, inline styling and `<img>` tags, renders safely. Relative images and `width`/`height` attributes are supported.
 - **General Code Editing** — Syntax highlighting, line numbers, folding, auto-indent, bracket matching and find/replace for Markdown, JSON, YAML, TOML, JavaScript/TypeScript, Python, Rust, C/C++, C#, Java, Kotlin, Scala, Dart, Go, Ruby, Swift, Lua, Perl, R, Shell, PowerShell, SQL, Diff, Dockerfile, HTML, CSS, XML and more.
 - **Encoding & Save Fidelity** — Detects UTF-8, UTF-16 LE/BE and GB18030, preserves BOMs and line endings, and saves through atomic file replacement.
-- **Image Preview** — View PNG, JPEG (including JFIF/JPE/PJPEG/PJP), WebP, GIF, BMP, ICO, AVIF, APNG and SVG images with fit, 1:1, toolbar zoom, pointer-anchored mouse-wheel zoom (10%–800%) and drag-to-pan when zoomed. PDF and binary files fall back to the system app.
+- **Image Preview** — View PNG, JPEG (including JFIF/JPE/PJPEG/PJP), WebP, GIF, BMP, ICO, AVIF, APNG and SVG images with fit, 1:1, toolbar zoom, pointer-anchored mouse-wheel zoom (10%–800%) and drag-to-pan when zoomed. Other binary formats still use the existing prompt.
+- **PDF & EPUB Readers** — A built-in PDF viewer handles pages, zoom and page navigation. EPUB reading offers chapter pagination, a table of contents and previous/next controls. Both are read-only and never modify the source file.
 - **Windows Integration** — The installer adds Start Menu and optional desktop shortcuts for all users, an “Open with ShiroView” right-click entry, and registration in Windows Open With and Default Apps.
 - **Lightweight Shell** — A native Win32 host with a single embedded WebView2 UI. No sidebars or file tree are forced; the document stays in front.
 - **Tabs, Search and Outline** — Multiple tabs, recent files, document outline and find/replace are available without extra windows.
@@ -91,7 +92,8 @@ ShiroView draws inspiration from several excellent projects:
 
 - [ShiroLauncher](https://github.com/ShiroWei/ShiroLauncher) — README structure, product presentation, and Windows integration patterns.
 - [CodeMirror](https://codemirror.net/) / [Lezer](https://lezer.codemirror.net/) — Editor framework, Markdown parser and syntax highlighting.
-- [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) — Native-hosted web UI.
+- [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) — Native-hosted web UI and embedded PDF viewer.
+- [epub.js](https://github.com/futurepress/epub.js) — EPUB parsing and rendering.
 - [Vite](https://vite.dev/) — Single-file frontend build.
 - [Inno Setup](https://jrsoftware.org/isinfo.php) — Windows installer.
 
