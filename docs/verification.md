@@ -1,7 +1,7 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30 至 2026-12-31
-验证对象：ShiroView 0.5.1（历轮为 0.1.0 至 0.5.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons`、第八轮 `feat/html-preview`、第九轮 `feat/reader-shell-icons`、第十轮 `feat/preferences-settings` 与第十一轮 `fix/cnm-html-preview`
+验证对象：ShiroView 0.5.2（历轮为 0.1.0 至 0.5.1），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons`、第八轮 `feat/html-preview`、第九轮 `feat/reader-shell-icons`、第十轮 `feat/preferences-settings`、第十一轮 `fix/cnm-html-preview` 与第十二轮 `fix/installer-files-in-use`
 
 > 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）、第五轮（图片预览滚轮缩放）与第六轮（图片拖拽平移与格式适配）的记录见文末。
 >
@@ -16,6 +16,8 @@
 > 第十轮（0.5.0）新增统一“偏好设置”对话框：主题、编辑器/Markdown 字体、字号、缩进宽度与恢复默认；默认主题、字体、字号和文本/语言缩进行为保持不变。
 >
 > 第十一轮（0.5.1）修复 HTML 预览：本地“网页另存为”页面的相对 `<base>` 与 `.js.下载` 脚本后缀；预览改在独立源 `https://preview.shiroview.local` 上运行，恢复同源资源、CSSOM、localStorage 与 ES 模块，同时仍隔离主界面 DOM。
+>
+> 第十二轮（0.5.2）修复安装/升级时反复提示 Windows 资源管理器占用 `ShiroViewIcon.dll` 的问题：图标处理器改为按版本命名的 DLL 并让 CLSID 指向当前版本，Restart Manager 仅检查正在运行的 `.exe`，升级不再需要关闭/重启 Explorer。
 
 ## 环境
 
@@ -506,3 +508,34 @@ warm user-data: cdp=486ms editorReady=879ms
 - 静态检查全部通过（版本 0.5.1、独立预览源、`/frame` 与 `/doc/` 预览路由、base 重算、`.下载` MIME、相关测试与证据，以及既有的 102 扩展名/图标约束）；日志：`verification/round11/static.log`。
 - 偏好设置回归仍为 **27/27**；HTML 预览保存页测试 **13/13**；旧 HTML 预览回归 **18/18**；版本检查 `ShiroView 0.5.1`、无页面错误。日志：`verification/round11/preferences.log`、`verification/cnm-preview-round11/saved-preview-test.log`、`verification/cnm-preview-round11/old-html-test3.log`、`verification/round11/version.log`。
 - 本轮未重跑 EPUB 阅读器与 Shell 图标的真实测试（它们不在本次 HTML 预览改动路径上）；上一轮 0.5.0 结果仍见第十轮记录。
+
+## 第十二轮验证：安装/升级 Files in Use 提示修复（2026-12-31）
+
+用户在安装时截图反馈 Inno Setup 的“正在准备安装”页面反复列出 **Windows 资源管理器** 正在使用将被更新的文件，额度紧张，要求只修这个麻烦。被测分支：`fix/installer-files-in-use`。
+
+### 根因
+
+- 本机已安装 ShiroView 0.5.0（`D:\Program Files\ShiroView`）；实测 Explorer 进程已加载 `D:\Program Files\ShiroView\ShiroViewIcon.dll`；用 Windows Restart Manager 注册现有 DLL、EXE 和 33 个 `.ico` 后，返回占用进程为 `Windows 资源管理器`。该 DLL 是注册在 `ShiroView.Document` 与 `Applications\ShiroView.exe` 的 ShellEx IconHandler，Explorer 会把它常驻加载。
+- 安装器此前把 `ShiroViewIcon.dll` 以固定文件名写入 `{app}`，并把 CLSID 的 `InprocServer32` 指向该固定路径。每次安装/升级都要覆盖这个 Explorer 正在使用的 DLL，Inno Setup 的 Restart Manager 检查因此每次弹出 Files in Use；用户选择“自动关闭应用程序”后 Explorer 会被结束并重启。
+- 现有 `CloseApplications=yes` 检查所有默认扩展名（含 DLL），而 `ShiroView.exe` 在升级时通常未运行，因此唯一被检测到的应用就是 Explorer。
+
+### 修复
+
+- 安装器将处理器部署为版本化文件名 `ShiroViewIcon-<版本>.dll`（Inno `DestName`），CLSID 的 `InprocServer32` 指向 `{app}\ShiroViewIcon-<版本>.dll`；升级时不覆盖 Explorer 已加载的旧文件，0.4.0–0.5.1 的未版本化 `ShiroViewIcon.dll` 保持不动且不再被引用。
+- 新增 `CloseApplicationsFilter=*.exe`：Restart Manager 只检查正在运行的 `ShiroView.exe`，不再因 DLL 命中 Explorer；保留 `CloseApplications=yes` 与 `RestartApplications=no`，正在运行的 ShiroView 仍能被检测。
+- 图标资源目录 `file-icons\*.ico` 与其他文件不变；CLSID、两个 ShellEx 注册与 102 个扩展名不变。
+- 版本统一为 `0.5.2`；README 无需改动，开发文档、图标规范与验证记录同步。
+
+### 验证结果
+
+- 基线与占用取证：Explorer 模块列表包含 `D:\Program Files\ShiroView\ShiroViewIcon.dll`；Restart Manager 对现有图标 DLL/EXE/ICO 返回 `Windows 资源管理器`。证据日志：`verification/round12/in-use.log`。
+- 安装器定向检查：版本化 `DestName`、`InprocServer32` 版本化路径、不再出现未版本化 `ValueData: "{app}\ShiroViewIcon.dll"`、`CloseApplicationsFilter=*.exe`、`CloseApplications=yes`、ShellEx/CLSID 保留。日志：`verification/round12/installer-check.log`。
+- `pnpm run typecheck` 通过；完整 `.\build.ps1 -Configuration Release -Installer` 通过，生成 `out\installer\ShiroView-0.5.2-Setup.exe`。日志：`verification/round12/build.log`。
+- 无文件启动版本检查：`ShiroView 0.5.2`，无页面错误。日志：`verification/round12/version.log`。
+- 尚未执行：管理员 UAC 的真实安装/升级及安装后 Explorer 视觉确认（当前非提升会话无法批准 UAC）。本次修复的核心逻辑是“新安装器不再包含会被 Explorer 锁定的文件条目”，仍需用户实际安装 0.5.2 时最终确认未再出现 Files in Use 页面。
+
+### 证据
+
+- 日志：`verification/round12/in-use.log`、`installer-check.log`、`build.log`、`version.log`
+- 测试脚本：`verification/scripts/test-installer-round12.mjs`、`test-version-round12.mjs`
+- 归因记录：`verification/errors/2026-12-31-installer-files-in-use.md`

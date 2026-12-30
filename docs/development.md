@@ -35,7 +35,7 @@
 3. 调用 MSBuild 构建 `src/ShiroView.vcxproj`，把前端和应用图标嵌入资源；
 4. 调用 MSBuild 构建 `src/ShiroViewIcon.vcxproj`，生成资源管理器图标处理器；
 5. 输出 `out\x64\Release\ShiroView.exe` 与 `out\x64\Release\ShiroViewIcon.dll`；
-6. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.5.1-Setup.exe`。
+6. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.5.2-Setup.exe`。
 
 可选参数：
 
@@ -56,7 +56,7 @@ pnpm run icon
 
 - 安装程序默认请求管理员权限（UAC），安装到 `C:\Program Files\ShiroView`（`{autopf}\ShiroView`），为所有用户创建开始菜单快捷方式和可选的桌面快捷方式。
 - 安装时可选择为所有用户把 ShiroView 加入“打开方式”和默认应用列表，以及添加文件右键菜单“用 ShiroView 打开”；Windows 11 的该右键项位于“显示更多选项”。相关注册表项位于 `HKLM`。
-- 选择关联任务时同时安装 `ShiroViewIcon.dll` 与 `file-icons\*.ico`，在 `ShiroView.Document` 和 `Applications\ShiroView.exe` 两个既有 ProgID 下注册同一个 IconHandler；因此无需改动用户已选择的默认 ProgID，即可让已由 ShiroView 打开的格式在资源管理器中按类型显示图标。安装器不静默更改其他应用的文件类型默认关联。
+- 选择关联任务时同时安装按版本命名的 `ShiroViewIcon-<版本>.dll` 与 `file-icons\*.ico`，并把 CLSID 的 `InprocServer32` 指向当前版本 DLL；在 `ShiroView.Document` 和 `Applications\ShiroView.exe` 两个既有 ProgID 下注册同一个 IconHandler，因此无需改动用户已选择的默认 ProgID，即可让已由 ShiroView 打开的格式在资源管理器中按类型显示图标。版本化部署避免升级时覆盖 Explorer 已加载的旧 DLL；`CloseApplicationsFilter=*.exe` 使 Restart Manager 只检查正在运行的 `ShiroView.exe`。安装器不静默更改其他应用的文件类型默认关联。
 - 安装器不会静默修改默认程序。完成页可打开 Windows“默认应用”设置；应用内“帮助 → 默认应用设置…”和开始菜单“ShiroView 默认应用设置”也会打开同一设置入口，默认文件类型需在设置中确认。安装完成时安装器会以原用户运行 `ie4uinit.exe -show`，尝试刷新 Shell 图标缓存。
 - 卸载需要管理员权限，可从 Windows 设置或运行安装目录中的 `unins000.exe`；用户设置位于 `%LOCALAPPDATA%\ShiroView`，卸载时默认保留。
 - 安装后的 `ShiroView.exe` 以普通用户权限运行，不默认请求管理员；仅在编辑受保护位置的文本文件时，才需要用户主动选择“以管理员身份运行”。
@@ -83,7 +83,7 @@ pnpm run icon
 - **HTML 预览**：`.html`、`.htm`、`.xhtml` 默认打开网页预览，`Ctrl+Shift+M` 在预览与源码之间切换；预览在独立预览源 `https://preview.shiroview.local` 中运行（宿主通过 `WebResourceRequested` 提供 `/frame` 引导页与 `/doc/` 资源）。父页面用 `postMessage` 把当前编辑器 HTML 交给引导页，由 `document.write` 渲染，因此未保存修改仍可即时预览；iframe 沙箱为 `allow-scripts allow-same-origin`，与主界面源不同，脚本拥有自己的同源 CSS/JS、CSSOM、localStorage 与 ES 模块能力，但不能访问宿主 DOM。预览前解析首个带 `href` 的 `<base>`：绝对 base 保留，相对 base 按真实文件地址重算并注入最前；浏览器“网页另存为”的 `.js.下载` 等资源按内层扩展名提供 MIME。切换回源码会移除 iframe 并停止页面脚本。
 - **偏好设置**：`查看 → 偏好设置…`（`Ctrl+,`）统一配置主题、编辑器字体（系统默认/Cascadia Code/JetBrains Mono/Consolas/Courier New）、Markdown 字体（系统默认/衬线/楷体/等宽）、字号（11–24 px）与缩进宽度（自动或 1–8 空格）。设置通过 `localStorage` 持久化，字体由 CSS 变量即时生效，缩进通过 CodeMirror Compartment 即时重配所有已打开编辑器；“恢复默认”重置上述偏好，不删除最近文件、书签、阅读进度或 EPUB 阅读器偏好。
 - **PDF 与 EPUB**：宿主把 PDF/EPUB 作为只读文档返回 `/doc/` 资源 URL；PDF 在前端取回为 Blob 后交给 WebView2 内置 PDF 查看器；EPUB 由 epub.js 解析为只读分页阅读器，提供目录、字号（80%–200%）与字体族（默认/衬线/无衬线/楷体/等宽）、纸张/白色/护眼/夜间背景、自动恢复阅读位置、书签（添加/跳转/删除）、侧边与键盘翻页，书内脚本被禁用。EPUB 设置、进度和书签保存在 WebView2 的本地存储中，按文件路径区分书籍。
-- **资源管理器图标**：`ShiroViewIcon.dll` 是 Windows Shell IconHandler（`IPersistFile` + `IExtractIconW`），按扩展名/特殊文件名返回同目录 `file-icons\<iconId>.ico`；通过 `ShellEx\IconHandler` 挂到既有 ProgID 上，兼容 `ShiroView.Document` 与 `Applications\ShiroView.exe` 的已有 UserChoice。
+- **资源管理器图标**：`ShiroViewIcon.dll` 是 Windows Shell IconHandler（`IPersistFile` + `IExtractIconW`），按扩展名/特殊文件名返回同目录 `file-icons\<iconId>.ico`；通过 `ShellEx\IconHandler` 挂到既有 ProgID 上，兼容 `ShiroView.Document` 与 `Applications\ShiroView.exe` 的已有 UserChoice。安装器将其部署为版本化文件名 `ShiroViewIcon-<版本>.dll`，避免升级覆盖 Explorer 正在加载的文件。
 - **编码与保存**：读取时检测 BOM、UTF-8、UTF-16 和 ANSI/GB18030 回退；保存时按标签的编码、BOM 和换行设置重新编码，使用同目录临时文件、`FlushFileBuffers` 和 `MoveFileExW(REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`。
 
 ## 常用快捷键
