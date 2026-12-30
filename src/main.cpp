@@ -38,6 +38,24 @@ using JsonValue = winrt::Windows::Data::Json::JsonValue;
 constexpr wchar_t kWindowClass[] = L"ShiroView.MainWindow";
 constexpr wchar_t kWebOrigin[] = L"https://shiroview.local";
 constexpr wchar_t kWebStartUrl[] = L"https://shiroview.local/index.html";
+// HTML previews get their own origin so page scripts can use same-origin
+// resources, storage and module scripts without being able to reach the app UI.
+constexpr wchar_t kPreviewOrigin[] = L"https://preview.shiroview.local";
+constexpr char kPreviewFrameHtml[] = R"SHIRO(<!doctype html>
+<html><head><meta charset="utf-8"><title>ShiroView Preview</title>
+<style>html,body{margin:0;min-height:100%}</style></head><body>
+<script>
+(function () {
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent || event.origin !== 'https://shiroview.local') return;
+    var data = event.data;
+    if (!data || data.type !== 'shiroview-html-preview-render' || typeof data.html !== 'string') return;
+    document.open();
+    document.write(data.html);
+    document.close();
+  });
+})();
+</script></body></html>)SHIRO";
 constexpr int kDefaultWidth = 1240;
 constexpr int kDefaultHeight = 820;
 constexpr int kMinimumWidth = 820;
@@ -711,6 +729,7 @@ private:
             }).Get(), &token);
 
         webview_->AddWebResourceRequestedFilter(L"https://shiroview.local/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+        webview_->AddWebResourceRequestedFilter(L"https://preview.shiroview.local/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
         webview_->Navigate(kWebStartUrl);
     }
 
@@ -725,13 +744,44 @@ private:
         std::wstring uri(raw);
         CoTaskMemFree(raw);
 
-        const std::wstring prefix(kWebOrigin);
-        if (uri.rfind(prefix, 0) != 0)
+        const std::wstring webPrefix(kWebOrigin);
+        const std::wstring previewPrefix(kPreviewOrigin);
+        bool preview = false;
+        std::wstring path;
+        if (uri.rfind(webPrefix, 0) == 0)
+            path = uri.substr(webPrefix.size());
+        else if (uri.rfind(previewPrefix, 0) == 0)
+        {
+            preview = true;
+            path = uri.substr(previewPrefix.size());
+        }
+        else
             return;
-        std::wstring path = uri.substr(prefix.size());
         const auto cut = path.find_first_of(L"?#");
         if (cut != std::wstring::npos)
             path.resize(cut);
+
+        if (preview)
+        {
+            if (path == L"/frame")
+            {
+                Serve(args, kPreviewFrameHtml, sizeof(kPreviewFrameHtml) - 1, 200, L"OK",
+                    L"Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n");
+                return;
+            }
+            if (path == L"/favicon.ico")
+            {
+                Serve(args, nullptr, 0, 204, L"No Content", L"Cache-Control: no-store\r\n");
+                return;
+            }
+            if (path.rfind(L"/doc/", 0) == 0)
+            {
+                ServeDocumentFile(args, path.substr(5));
+                return;
+            }
+            Serve(args, nullptr, 0, 404, L"Not Found", L"Content-Type: text/plain; charset=utf-8\r\n");
+            return;
+        }
 
         if (path.empty() || path == L"/" || path == L"/index.html")
         {
@@ -786,8 +836,14 @@ private:
             return;
         }
 
+        // Chromium's "Save page as" on Windows appends ".下载" to downloaded
+        // scripts/styles. Use the inner extension for MIME detection while
+        // still reading the original saved file from the allowed folder.
+        std::filesystem::path assetPath = relativePath;
+        if (assetPath.extension().wstring() == L".下载" && assetPath.stem().has_extension())
+            assetPath = assetPath.stem();
         std::string mime;
-        const std::string extension = shiro::ExtensionOf(relativePath);
+        const std::string extension = shiro::ExtensionOf(assetPath);
         const bool image = shiro::ImageMimeForExtension(extension, mime);
         bool book = false;
         bool webAsset = false;

@@ -96,8 +96,10 @@ const READING_FONTS: Record<ReadingFontId, { label: string; css: string }> = {
   mono: { label: '等宽', css: 'Consolas, "Cascadia Mono", "Courier New", "Microsoft YaHei UI", monospace' },
 };
 const WEB_ORIGIN = 'https://shiroview.local';
-const APP_VERSION = '0.5.0';
+const HTML_PREVIEW_ORIGIN = 'https://preview.shiroview.local';
+const APP_VERSION = '0.5.1';
 const HTML_PREVIEW_SHORTCUT = 'shiroview-html-preview-shortcut';
+const HTML_PREVIEW_RENDER = 'shiroview-html-preview-render';
 const EPUB_FONT_KEY = 'shiroview.epub.fontSize';
 const EPUB_FONT_FAMILY_KEY = 'shiroview.epub.fontFamily';
 const EPUB_THEME_KEY = 'shiroview.epub.theme';
@@ -500,6 +502,7 @@ class ShiroViewApp {
   private closing = false;
   private statsTimers = new Map<string, number>();
   private outlineTimer: number | null = null;
+  private htmlPreviewRenders = 0;
   private lastTitlebarClick = 0;
   private lastTitlebarPoint = { x: 0, y: 0 };
 
@@ -2548,34 +2551,54 @@ class ShiroViewApp {
   private htmlPreviewHref(tab: Tab): string | null {
     if (!tab.dirToken)
       return null;
-    return `${WEB_ORIGIN}/doc/${encodeURIComponent(tab.dirToken)}/${encodeURIComponent(tab.name)}`;
+    return `${HTML_PREVIEW_ORIGIN}/doc/${encodeURIComponent(tab.dirToken)}/${encodeURIComponent(tab.name)}`;
   }
 
   private buildHtmlPreviewDocument(tab: Tab, source: string): string {
     let html = source;
     const baseHref = this.htmlPreviewHref(tab);
-    if (baseHref && !/<base\b/i.test(html)) {
-      const href = baseHref.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-      const baseTag = `<base href="${href}">`;
-      const head = /<head\b[^>]*>/i.exec(html);
-      const root = /<html\b[^>]*>/i.exec(html);
-      if (head) {
-        const at = head.index + head[0].length;
-        html = `${html.slice(0, at)}${baseTag}${html.slice(at)}`;
-      } else if (root) {
-        const at = root.index + root[0].length;
-        html = `${html.slice(0, at)}<head>${baseTag}</head>${html.slice(at)}`;
-      } else {
-        let at = 0;
-        const declaration = /^\s*<\?xml[^>]*\?>/i.exec(html);
-        if (declaration)
-          at = declaration[0].length;
-        const doctype = /^\s*<!doctype[^>]*>/i.exec(html.slice(at));
-        if (doctype)
-          at += doctype[0].length;
-        html = at > 0
-          ? `${html.slice(0, at)}<head>${baseTag}</head>${html.slice(at)}`
-          : `<head>${baseTag}</head>${html}`;
+    if (baseHref) {
+      let resolvedBase: string | null = baseHref;
+      if (/<base\b/i.test(html)) {
+        const parsed = new DOMParser().parseFromString(html, 'text/html');
+        const existingBase = parsed.querySelector('base[href]');
+        const existingHref = existingBase?.getAttribute('href')?.trim() ?? '';
+        if (existingHref && /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(existingHref)) {
+          // Keep an authored absolute base (for example a remote docs base).
+          resolvedBase = null;
+        } else if (existingBase) {
+          try {
+            // A relative base (such as a saved page's `<base href=".">`) must be
+            // resolved against the file location, not the srcdoc parent URL.
+            resolvedBase = new URL(existingHref || '.', baseHref).href;
+          } catch {
+            resolvedBase = baseHref;
+          }
+        }
+      }
+      if (resolvedBase) {
+        const href = resolvedBase.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        const baseTag = `<base href="${href}">`;
+        const head = /<head\b[^>]*>/i.exec(html);
+        const root = /<html\b[^>]*>/i.exec(html);
+        if (head) {
+          const at = head.index + head[0].length;
+          html = `${html.slice(0, at)}${baseTag}${html.slice(at)}`;
+        } else if (root) {
+          const at = root.index + root[0].length;
+          html = `${html.slice(0, at)}<head>${baseTag}</head>${html.slice(at)}`;
+        } else {
+          let at = 0;
+          const declaration = /^\s*<\?xml[^>]*\?>/i.exec(html);
+          if (declaration)
+            at = declaration[0].length;
+          const doctype = /^\s*<!doctype[^>]*>/i.exec(html.slice(at));
+          if (doctype)
+            at += doctype[0].length;
+          html = at > 0
+            ? `${html.slice(0, at)}<head>${baseTag}</head>${html.slice(at)}`
+            : `<head>${baseTag}</head>${html}`;
+        }
       }
     }
     return html + HTML_PREVIEW_BRIDGE;
@@ -2585,14 +2608,28 @@ class ShiroViewApp {
     if (!tab.editor)
       return;
     let frame = tab.pane.querySelector<HTMLIFrameElement>('.html-preview-frame');
+    const created = !frame;
     if (!frame) {
       frame = document.createElement('iframe');
       frame.className = 'html-preview-frame';
       frame.title = `${tab.name} 预览`;
-      frame.setAttribute('sandbox', 'allow-scripts');
-      tab.pane.append(frame);
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     }
-    frame.srcdoc = this.buildHtmlPreviewDocument(tab, tab.editor.view.state.doc.toString());
+    const target = frame;
+    target.dataset.previewReady = 'pending';
+    target.onload = () => {
+      if (target.dataset.previewReady !== 'pending' || !target.isConnected)
+        return;
+      target.dataset.previewReady = 'sent';
+      const editor = tab.editor;
+      if (!editor || !tab.htmlPreview)
+        return;
+      const html = this.buildHtmlPreviewDocument(tab, editor.view.state.doc.toString());
+      target.contentWindow?.postMessage({ type: HTML_PREVIEW_RENDER, html }, HTML_PREVIEW_ORIGIN);
+    };
+    target.src = `${HTML_PREVIEW_ORIGIN}/frame?render=${++this.htmlPreviewRenders}`;
+    if (created)
+      tab.pane.append(target);
   }
 
   private setHtmlPreviewMode(tab: Tab, preview: boolean, focus = true): void {
