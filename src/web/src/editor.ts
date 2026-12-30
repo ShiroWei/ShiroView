@@ -52,6 +52,7 @@ export interface ShiroEditorOptions {
   markdownRich: boolean;
   wrap: boolean;
   resolveImage: (source: string, alt: string) => string | null;
+  copyText: (text: string) => Promise<boolean>;
   openExternal: (url: string) => void;
   onUpdate: (update: ViewUpdate) => void;
 }
@@ -116,7 +117,7 @@ export class ShiroEditor {
       this.wrapCompartment.of(this.options.wrap ? EditorView.lineWrapping : []),
       this.livePreviewCompartment.of(
         this.rich
-          ? markdownLivePreview({ resolveImage: this.options.resolveImage })
+          ? markdownLivePreview({ resolveImage: this.options.resolveImage, copyText: this.options.copyText })
           : [],
       ),
       history(),
@@ -198,7 +199,7 @@ export class ShiroEditor {
       effects: [
         this.languageCompartment.reconfigure(this.languageExtensions()),
         this.livePreviewCompartment.reconfigure(
-          this.rich ? markdownLivePreview({ resolveImage: this.options.resolveImage }) : [],
+          this.rich ? markdownLivePreview({ resolveImage: this.options.resolveImage, copyText: this.options.copyText }) : [],
         ),
         this.gutterCompartment.reconfigure(this.gutters(!this.rich)),
       ],
@@ -234,7 +235,7 @@ export class ShiroEditor {
     this.view.dispatch({
       effects: [
         this.livePreviewCompartment.reconfigure(
-          rich ? markdownLivePreview({ resolveImage: this.options.resolveImage }) : [],
+          rich ? markdownLivePreview({ resolveImage: this.options.resolveImage, copyText: this.options.copyText }) : [],
         ),
         this.gutterCompartment.reconfigure(this.gutters(!rich)),
       ],

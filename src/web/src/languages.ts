@@ -10,6 +10,18 @@ import { yaml } from '@codemirror/lang-yaml';
 import { LanguageSupport, StreamLanguage, type Language } from '@codemirror/language';
 import type { Extension } from '@codemirror/state';
 import { toml } from '@codemirror/legacy-modes/mode/toml';
+import { csharp, dart, java, kotlin, scala } from '@codemirror/legacy-modes/mode/clike';
+import { diff } from '@codemirror/legacy-modes/mode/diff';
+import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile';
+import { go } from '@codemirror/legacy-modes/mode/go';
+import { lua } from '@codemirror/legacy-modes/mode/lua';
+import { perl } from '@codemirror/legacy-modes/mode/perl';
+import { powerShell } from '@codemirror/legacy-modes/mode/powershell';
+import { r } from '@codemirror/legacy-modes/mode/r';
+import { ruby } from '@codemirror/legacy-modes/mode/ruby';
+import { shell } from '@codemirror/legacy-modes/mode/shell';
+import { mySQL, pgSQL, sqlite, standardSQL } from '@codemirror/legacy-modes/mode/sql';
+import { swift } from '@codemirror/legacy-modes/mode/swift';
 import type { LanguageId } from './types';
 
 const supports: Partial<Record<LanguageId, LanguageSupport>> = {
@@ -28,12 +40,69 @@ const supports: Partial<Record<LanguageId, LanguageSupport>> = {
   css: css(),
 };
 const tomlSupport = StreamLanguage.define(toml);
+const shellLanguage = StreamLanguage.define(shell);
+const sqlLanguage = StreamLanguage.define(standardSQL);
+const mySqlLanguage = StreamLanguage.define(mySQL);
+const pgSqlLanguage = StreamLanguage.define(pgSQL);
+const sqliteLanguage = StreamLanguage.define(sqlite);
+const goLanguage = StreamLanguage.define(go);
+const rubyLanguage = StreamLanguage.define(ruby);
+const swiftLanguage = StreamLanguage.define(swift);
+const powerShellLanguage = StreamLanguage.define(powerShell);
+const dockerFileLanguage = StreamLanguage.define(dockerFile);
+const diffLanguage = StreamLanguage.define(diff);
+const luaLanguage = StreamLanguage.define(lua);
+const rLanguage = StreamLanguage.define(r);
+const perlLanguage = StreamLanguage.define(perl);
+const javaLanguage = StreamLanguage.define(java);
+const csharpLanguage = StreamLanguage.define(csharp);
+const kotlinLanguage = StreamLanguage.define(kotlin);
+const scalaLanguage = StreamLanguage.define(scala);
+const dartLanguage = StreamLanguage.define(dart);
+const legacyFenceLanguages: Record<string, Language> = {
+  java: javaLanguage,
+  csharp: csharpLanguage,
+  cs: csharpLanguage,
+  'c#': csharpLanguage,
+  kotlin: kotlinLanguage,
+  kt: kotlinLanguage,
+  scala: scalaLanguage,
+  dart: dartLanguage,
+  bash: shellLanguage,
+  sh: shellLanguage,
+  zsh: shellLanguage,
+  shell: shellLanguage,
+  console: shellLanguage,
+  go: goLanguage,
+  golang: goLanguage,
+  ruby: rubyLanguage,
+  rb: rubyLanguage,
+  swift: swiftLanguage,
+  powershell: powerShellLanguage,
+  ps1: powerShellLanguage,
+  pwsh: powerShellLanguage,
+  posh: powerShellLanguage,
+  dockerfile: dockerFileLanguage,
+  docker: dockerFileLanguage,
+  diff: diffLanguage,
+  patch: diffLanguage,
+  lua: luaLanguage,
+  r: rLanguage,
+  perl: perlLanguage,
+  pl: perlLanguage,
+  sql: sqlLanguage,
+  mysql: mySqlLanguage,
+  postgres: pgSqlLanguage,
+  postgresql: pgSqlLanguage,
+  pgsql: pgSqlLanguage,
+  sqlite: sqliteLanguage,
+};
 const markdownSupport = markdown({
   base: markdownLanguage,
   codeLanguages: (info) => codeFenceLanguage(info),
 });
 
-function codeFenceLanguage(info: string): Language | null {
+export function codeFenceLanguage(info: string): Language | null {
   const name = info.trim().toLowerCase().split(/\s+/)[0] ?? '';
   switch (name) {
     case 'js':
@@ -86,7 +155,7 @@ function codeFenceLanguage(info: string): Language | null {
     case 'markdown':
       return markdownLanguage;
     default:
-      return null;
+      return legacyFenceLanguages[name] ?? null;
   }
 }
 

@@ -1,0 +1,194 @@
+﻿; ShiroView Windows 安装包（Inno Setup 7）
+; 构建： build.ps1 -Configuration Release -Installer
+; 输出： out\installer\ShiroView-0.1.0-Setup.exe
+
+#define MyAppName "ShiroView"
+#ifndef MyAppVersion
+  #define MyAppVersion "0.1.0"
+#endif
+#define MyAppPublisher "Shiro_Wei"
+
+[Setup]
+AppId={{BCF3337D-3404-4AA0-B884-5313924FE1C8}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+AppCopyright=Copyright (c) 2026 Shiro_Wei
+VersionInfoVersion={#MyAppVersion}.0
+VersionInfoProductName={#MyAppName}
+VersionInfoProductVersion={#MyAppVersion}.0
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoDescription={#MyAppName} 安装程序
+DefaultDirName={localappdata}\Programs\{#MyAppName}
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+DisableWelcomePage=no
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+OutputDir=..\out\installer
+OutputBaseFilename=ShiroView-{#MyAppVersion}-Setup
+SetupIconFile=..\src\ShiroView.ico
+UninstallDisplayIcon={app}\ShiroView.exe
+UninstallDisplayName={#MyAppName}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern dynamic
+CloseApplications=yes
+RestartApplications=no
+ChangesAssociations=yes
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+
+[Languages]
+Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+
+[Tasks]
+Name: "associations"; Description: "将 ShiroView 加入“打开方式”和 Windows 默认应用列表（推荐）"; GroupDescription: "Windows 集成："
+Name: "contextmenu"; Description: "在文件右键菜单中添加“用 ShiroView 打开”（Windows 11 位于“显示更多选项”）"; GroupDescription: "Windows 集成："
+Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加快捷方式："; Flags: unchecked
+
+[Files]
+Source: "..\out\x64\Release\ShiroView.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\samples\*"; DestDir: "{app}\samples"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\third_party\webview2\*"; DestDir: "{app}\third_party\webview2"; Flags: ignoreversion
+Source: "..\third_party\inno\*"; DestDir: "{app}\third_party\inno"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\ShiroView"; Filename: "{app}\ShiroView.exe"; IconFilename: "{app}\ShiroView.exe"; Comment: "启动 ShiroView"
+Name: "{autoprograms}\ShiroView 默认应用设置"; Filename: "{app}\ShiroView.exe"; Parameters: "--open-default-apps"; IconFilename: "{app}\ShiroView.exe"; Comment: "在 Windows 设置中将 ShiroView 设为 Markdown 等文件的默认程序"; Tasks: associations
+Name: "{autodesktop}\ShiroView"; Filename: "{app}\ShiroView.exe"; IconFilename: "{app}\ShiroView.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\ShiroView.exe"; Description: "启动 ShiroView"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ShiroView.exe"; Parameters: "--open-default-apps"; Description: "打开 Windows 默认应用设置（将 ShiroView 设为 Markdown 等文件的默认程序）"; Flags: nowait postinstall skipifsilent; Tasks: associations
+
+[Registry]
+; 文件 ProgID（用于默认应用列表）
+Root: HKCU; Subkey: "Software\Classes\ShiroView.Document"; ValueType: string; ValueName: ""; ValueData: "ShiroView"; Flags: uninsdeletekey; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\ShiroView.Document\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroView.exe,0"; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\ShiroView.Document\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ShiroView.exe"" ""%1"""; Tasks: associations
+
+; 可执行文件注册（用于“打开方式”）
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "ShiroView"; Flags: uninsdeletekey; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroView.exe,0"; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ShiroView.exe"" ""%1"""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".md"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".markdown"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mdown"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mkd"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mdx"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".txt"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".log"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".json"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".jsonc"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".json5"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".yaml"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".yml"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".toml"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".js"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mjs"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".cjs"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".jsx"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".ts"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mts"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".cts"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".tsx"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".py"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".pyw"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".rs"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".c"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".h"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".cc"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".cpp"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".cxx"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".hpp"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".hh"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".hxx"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".ino"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".html"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".htm"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".css"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".scss"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".xml"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".xaml"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".plist"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".svg"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".png"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".jpg"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".jpeg"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".webp"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".gif"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".bmp"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".ico"; ValueData: ""; Tasks: associations
+Root: HKCU; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".avif"; ValueData: ""; Tasks: associations
+
+; 默认应用（Capabilities）
+Root: HKCU; Subkey: "Software\ShiroView"; ValueType: string; ValueName: "InstallVersion"; ValueData: "{#MyAppVersion}"; Flags: uninsdeletekey; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "ShiroView"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "启动迅速、界面简洁的 Windows 文件查看与编辑工具"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\ShiroView.exe,0"; Tasks: associations
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "ShiroView"; ValueData: "Software\ShiroView\Capabilities"; Flags: uninsdeletevalue; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".md"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".markdown"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mdown"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mkd"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mdx"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".txt"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".log"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".json"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".jsonc"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".json5"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".yaml"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".yml"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".toml"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".js"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mjs"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".cjs"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".jsx"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ts"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mts"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".cts"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".tsx"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".py"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pyw"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".rs"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".c"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".h"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".cc"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".cpp"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".cxx"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".hpp"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".hh"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".hxx"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ino"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".html"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".htm"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".css"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".scss"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".xml"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".xaml"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".plist"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".svg"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".png"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".jpg"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".jpeg"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".webp"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".gif"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".bmp"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ico"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKCU; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".avif"; ValueData: "ShiroView.Document"; Tasks: associations
+
+; 命令行可通过 ShiroView 启动
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\ShiroView.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroView.exe"; Flags: uninsdeletekey
+
+; 文件右键菜单“用 ShiroView 打开”
+Root: HKCU; Subkey: "Software\Classes\*\shell\ShiroView"; ValueType: string; ValueName: ""; ValueData: "用 ShiroView 打开"; Flags: uninsdeletekey; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\ShiroView"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\ShiroView.exe,0"; Tasks: contextmenu
+Root: HKCU; Subkey: "Software\Classes\*\shell\ShiroView\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ShiroView.exe"" ""%1"""; Tasks: contextmenu

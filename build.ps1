@@ -3,11 +3,14 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
     [switch]$SkipWeb,
-    [switch]$SkipBootstrap
+    [switch]$SkipBootstrap,
+    [switch]$Installer,
+    [string]$IsccPath
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$appVersion = '0.1.0'
 $webViewVersion = '1.0.4402.50'
 $webViewFolder = Join-Path $root "packages\Microsoft.Web.WebView2.$webViewVersion"
 $webProject = Join-Path $root 'src\web'
@@ -30,6 +33,29 @@ function Find-MSBuild {
         if (Test-Path $candidate) { return $candidate }
     }
     throw "在 $install 中找不到 MSBuild.exe。"
+}
+
+function Find-Iscc {
+    param([string]$Explicit)
+    if ($Explicit) {
+        if (Test-Path $Explicit) { return (Resolve-Path $Explicit).Path }
+        throw "指定的 ISCC.exe 不存在：$Explicit"
+    }
+    if ($env:ISCC -and (Test-Path $env:ISCC)) { return $env:ISCC }
+    $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 7\ISCC.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+        (Join-Path $env:ProgramFiles 'Inno Setup 7\ISCC.exe'),
+        (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) { return $candidate }
+    }
+    throw '未找到 Inno Setup 编译器 ISCC.exe。请安装 Inno Setup 7，或通过 -IsccPath 指定 ISCC.exe 路径。'
 }
 
 Push-Location $root
@@ -81,6 +107,20 @@ try {
 
     $exe = Join-Path $root "out\x64\$Configuration\ShiroView.exe"
     Write-Host "构建完成：$exe"
+
+    if ($Installer) {
+        if ($Configuration -ne 'Release') {
+            throw '安装包目前只支持 Release 构建。'
+        }
+        $iscc = Find-Iscc -Explicit $IsccPath
+        $iss = Join-Path $root 'installer\ShiroView.iss'
+        Write-Host '正在构建安装包 ...'
+        & $iscc '/Qp' "/DMyAppVersion=$appVersion" $iss
+        if ($LASTEXITCODE -ne 0) { throw '安装包构建失败。' }
+        $setup = Join-Path $root "out\installer\ShiroView-$appVersion-Setup.exe"
+        if (-not (Test-Path $setup)) { throw "安装包未生成：$setup" }
+        Write-Host "安装包：$setup"
+    }
 } finally {
     Pop-Location
 }

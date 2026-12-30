@@ -76,6 +76,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Inno Setup（安装包）
+
+- 安装包 `ShiroView-0.1.0-Setup.exe` 使用 Inno Setup 7.1.1 构建，安装程序包含 Inno Setup 的安装引擎。
+- Copyright (C) 1997-2026 Jordan Russell；Portions Copyright (C) 2000-2026 Martijn Laan。保留所有权利。
+- 许可全文见 [third_party/inno/LICENSE.txt](third_party/inno/LICENSE.txt)；项目地址：<https://jrsoftware.org/isinfo.php>。
+
 ## 构建期工具
 
 - Vite（MIT）、vite-plugin-singlefile（MIT）、TypeScript（Apache-2.0）、sharp（Apache-2.0）、pnpm（MIT）

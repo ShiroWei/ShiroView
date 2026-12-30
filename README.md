@@ -23,12 +23,12 @@
 | 欢迎界面 | Markdown 实时预览 |
 | --- | --- |
 | ![欢迎界面](docs/screenshots/welcome.png) | ![Markdown 实时预览](docs/screenshots/markdown-live.png) |
-| **Markdown 源码模式** | **普通代码编辑** |
-| ![Markdown 源码模式](docs/screenshots/markdown-source.png) | ![代码编辑](docs/screenshots/code.png) |
-| **浅色主题** | **图片预览** |
-| ![浅色主题](docs/screenshots/light.png) | ![图片预览](docs/screenshots/image.png) |
+| **Markdown 代码块与表格（本次修复）** | **Markdown 源码模式** |
+| ![Markdown 代码块与表格](docs/screenshots/markdown-blocks.png) | ![Markdown 源码模式](docs/screenshots/markdown-source.png) |
+| **普通代码编辑** | **浅色主题** |
+| ![代码编辑](docs/screenshots/code.png) | ![浅色主题](docs/screenshots/light.png) |
 
-截图均来自本仓库 `samples/` 中文件在真实应用窗口中的渲染结果。
+截图均来自本仓库 `samples/` 中文件在真实应用窗口中的渲染结果；更多截图（包括图片预览）见 [docs/screenshots/](docs/screenshots/)。
 
 ## 核心功能
 
@@ -38,10 +38,13 @@
 - 两种模式操作的是**同一份 Markdown 源码**：实时预览只隐藏标记并排版内容，光标所在行仍显示原始标记，方便直接编辑。
 - 切换模式不会重建文档，因此光标、编辑状态和撤销历史可以保留。
 - 保存时直接写回原始源码，不会经过 Markdown AST 重新序列化；无关内容、空行、列表标记、引用写法等不会被重排。
-- 实时预览覆盖常用 GFM 语法：标题、粗体、斜体、删除线、行内代码、链接、图片、引用、无序/有序列表、任务列表、围栏代码块、分割线；支持点击任务复选框，支持相对路径本地图片。
+- 实时预览覆盖常用 GFM 语法：标题、粗体、斜体、删除线、行内代码、链接、图片、引用、无序/有序列表、任务列表、围栏代码块、表格、分割线；支持点击任务复选框，支持相对路径本地图片。
+- 围栏代码块显示为代码卡片：按语言语法高亮；可直接选择文本，也可点击“复制”复制围栏内的代码（不包含围栏标记）；点击“编辑”回到原始 Markdown 源码。未识别的语言仍可复制和编辑。
+- 表格显示为真正的表格：支持表头、列对齐，以及单元格内的粗体、斜体、删除线、行内代码和链接文本；点击“编辑”回到原始 Markdown 表格。
+- 围栏代码块支持 TS/JS、JSX/TSX、JSON、YAML、TOML、Python、Rust、C/C++、CSS、HTML/XML/SVG、Bash/Shell、PowerShell、Java、C#、Kotlin、Scala、Swift、Go、SQL、Ruby、Dockerfile、Diff、Lua、R 等语言。
 - 大纲、字数统计、Markdown 模式切换、自动换行。
 
-> 说明：Markdown 表格目前以等宽源码形式显示（不会丢失源文本），还不是表格形态的所见即所得；这是首版的已知边界。
+> 说明：实时预览仍然是“同一份源码上的排版层”。代码块和表格通过“编辑”按钮回到源码编辑，表格暂未实现逐单元格直接编辑；代码块和表格的块级渲染针对顶层块，嵌套在引用或列表中的块会回退到源码样式。
 
 ### 通用文本与代码编辑
 
@@ -78,15 +81,17 @@
 
 | 能力 | 状态 |
 | --- | --- |
-| Markdown 实时预览 / 源码双模式 | ✅ 首版完成 |
-| TXT / LOG / 常见代码与配置文件 | ✅ 首版完成 |
-| 查找替换、行号、折叠、多标签 | ✅ 首版完成 |
+| Markdown 实时预览 / 源码双模式 | ✅ 已实现 |
+| Markdown 代码块卡片（高亮、复制、编辑） | ✅ 本次新增 |
+| Markdown 表格渲染（表头、对齐、行内格式） | ✅ 本次新增；编辑需回到源码 |
+| TXT / LOG / 常见代码与配置文件 | ✅ 已实现 |
+| 查找替换、行号、折叠、多标签 | ✅ 已实现 |
 | UTF-8 / UTF-16 / GB18030 编码识别与保存 | ✅ 已按字节级用例验证 |
-| 图片预览（PNG/JPG/WebP/GIF 等） | ✅ 首版完成 |
-| 大纲、主题、字号、自动换行 | ✅ 首版完成 |
+| 图片预览（PNG/JPG/WebP/GIF 等） | ✅ 已实现 |
+| 大纲、主题、字号、自动换行 | ✅ 已实现 |
+| Windows 安装包、文件关联注册、卸载 | ✅ 本次新增（Inno Setup 7） |
 | PDF 预览 | ⏳ 规划中，目前提示后用系统程序打开 |
 | CSV / Office / 音视频 | ⏳ 未实现 |
-| Markdown 表格所见即所得 | ⏳ 目前显示源码，不丢格式 |
 | 文件树 / 工作区 | ⏳ 当前不做，保持简洁 |
 | 拖放打开文件、外部文件变更监听 | ⏳ 未实现 |
 | 多窗口 | ⏳ 当前为单窗口多标签 |
@@ -96,6 +101,9 @@
 - 文本文件上限 32 MB，图片文件上限 64 MB（避免大文件拖慢启动，后续可按需调整）。
 - 混合换行文件会按最多的换行风格归一化保存；常见单风格文件（全部 CRLF 或全部 LF）按原样保留。
 - 实时预览是“源码上的排版层”，不是完整的 Markdown AST 编辑器；因此脚注、数学公式、原始 HTML 渲染等不会做特殊渲染。
+- 代码块与表格的块级渲染目前只处理顶层块；嵌套在引用或列表容器内的代码块/表格回退为源码样式显示，内容不丢失。
+- 代码块/表格卡片预扫描上限为 4 MB 文档；超过上限后回退为源码样式（仍可正常编辑；行内 Markdown 装饰继续生效）。
+- 表格暂不支持在卡片内直接修改单元格；点击卡片上的“编辑”或切换到源码模式即可修改。
 - 没有外部变更监控：文件在别的程序中被修改时，ShiroView 不会自动合并或提示。
 - 应用自身不包含遥测，也不会上传文件内容；如果 Markdown 中包含 `http(s)` 远程图片，WebView2 会按浏览器行为加载它们。
 
@@ -121,6 +129,20 @@
 .\out\x64\Release\ShiroView.exe .\samples\README.md .\samples\config.json
 ```
 
+### 安装（推荐）
+
+运行构建生成的安装包即可（使用 Inno Setup 7 构建）：
+
+```powershell
+.\out\installer\ShiroView-0.1.0-Setup.exe
+```
+
+- 默认安装到当前用户的 `%LOCALAPPDATA%\Programs\ShiroView`，不需要管理员权限；创建开始菜单快捷方式和卸载项。
+- 可选任务：创建桌面快捷方式；在“打开方式”和 Windows 默认应用列表中注册 ShiroView；在文件右键菜单中添加“用 ShiroView 打开”（Windows 11 位于“显示更多选项”）。
+- 安装器不会静默篡改系统默认应用。安装完成页可打开 Windows“默认应用”设置，在列表中选择 ShiroView 后设置 `.md` 等扩展名的默认程序；也可以随时通过 ShiroView 的“帮助 → 默认应用设置…”或开始菜单中的“ShiroView 默认应用设置”重新打开。
+- 卸载请在 Windows 设置 → 应用 → 已安装的应用中卸载 ShiroView，或运行安装目录下的 `unins000.exe`。应用设置（主题、字号、最近文件）位于 `%LOCALAPPDATA%\ShiroView`，卸载时默认保留。
+- 安装包当前未做代码签名，Windows SmartScreen 可能显示“未知发布者”；需要代码签名证书才能消除该提示。
+
 ## 构建
 
 ### 环境要求
@@ -131,12 +153,21 @@
   - 如使用 Visual Studio 2022，请在 [src/ShiroView.vcxproj](src/ShiroView.vcxproj) 中把平台工具集改为 `v143`，并选择本机已安装的 Windows SDK
   - 安装“使用 C++ 的桌面开发”工作负载
 - Node.js 20+ 与 pnpm（仅在重新构建前端时需要）
+- Inno Setup 7（仅在构建安装包时需要；已测试 7.1.1，`ISCC.exe` 默认安装位置或 `-IsccPath` 指定路径）
 - Git Bash / PowerShell 均可用于运行构建脚本
 
 ### 一键构建
 
+只构建应用：
+
 ```powershell
 .\build.ps1 -Configuration Release
+```
+
+同时构建 Windows 安装包：
+
+```powershell
+.\build.ps1 -Configuration Release -Installer
 ```
 
 脚本会依次：
@@ -144,13 +175,16 @@
 1. 检查 `packages/Microsoft.Web.WebView2.1.0.4402.50/`，缺失时自动从 NuGet 下载 WebView2 SDK；
 2. 运行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，把编辑器打成单文件前端的 `src/web/dist/index.html`；
 3. 调用 MSBuild 构建 `src/ShiroView.vcxproj`，把前端和图标嵌入资源；
-4. 输出：`out\x64\Release\ShiroView.exe`。
+4. 输出：`out\x64\Release\ShiroView.exe`；
+5. 指定 `-Installer` 时，调用 Inno Setup 编译 [installer/ShiroView.iss](installer/ShiroView.iss)，输出 `out\installer\ShiroView-0.1.0-Setup.exe`。
 
 可选参数：
 
-- `-Configuration Debug`
+- `-Configuration Debug`（安装包仅支持 Release）
 - `-SkipWeb`：复用已经生成的 `src/web/dist/index.html`
 - `-SkipBootstrap`：禁止自动下载 WebView2 SDK
+- `-Installer`：同时生成 Windows 安装包
+- `-IsccPath <path>`：指定 Inno Setup 的 `ISCC.exe`
 - 调试 WebView2 可设置环境变量 `SHIROVIEW_DEBUG_PORT=9333`，应用会开启本地 CDP 端口，便于自动化验证
 
 重新生成图标（需要 `docs/icon-source.png`）：
@@ -189,8 +223,8 @@ pnpm run icon
   - 单窗口、多标签、无外部进程通信
 - **前端**：TypeScript + Vite + CodeMirror 6
   - 每个标签持有独立 `EditorView`，切换标签不丢失撤销状态
-  - Markdown 实时预览通过 CodeMirror `ViewPlugin` + 语法树装饰实现
-  - 单文件内嵌产物约 1.08 MB，前端无独立运行时，直接复用系统 WebView2
+  - Markdown 实时预览通过 CodeMirror `StateField` 块级装饰（代码卡片/表格）与 `ViewPlugin` 行内装饰实现
+  - 单文件内嵌产物约 1.19 MB，前端无独立运行时，直接复用系统 WebView2
 
 ### 为什么 Markdown 双模式不会重排格式
 
@@ -198,7 +232,7 @@ pnpm run icon
 
 1. 用 Markdown 语法树定位标题、强调、链接、代码块、任务列表等节点；
 2. 用替换装饰隐藏当前光标行之外的标记符号，用行/文本装饰添加排版样式；
-3. 光标进入某一行时重新显示该行的原始标记；
+3. 顶层围栏代码块和表格由 `StateField` 临时渲染为代码卡片/真实表格，点击“编辑”或把光标移入原始范围后自动恢复 Markdown 源码；
 4. 保存时直接取当前文档文本写回文件。
 
 因此保存路径上不存在 Markdown → HTML → Markdown 的往返，列表符号、缩进、空行、引用 `>` 的写法等都不会被重排。实现在 [src/web/src/markdownLive.ts](src/web/src/markdownLive.ts)。
@@ -230,9 +264,10 @@ ShiroView/
 │     │  └─ styles.css      # 界面主题与排版
 │     ├─ scripts/generate-icon.mjs
 │     └─ package.json
+├─ installer/ShiroView.iss  # Inno Setup Windows 安装包脚本
 ├─ samples/                 # 可直接打开的示例文件
 ├─ docs/                    # 图标、截图与验证记录
-├─ third_party/webview2/    # WebView2 SDK 许可全文
+├─ third_party/             # WebView2 与 Inno Setup 许可全文
 ├─ build.ps1
 ├─ ShiroView.sln
 ├─ THIRD_PARTY_NOTICES.md
@@ -243,24 +278,26 @@ ShiroView/
 
 详细验证过程、环境、结果与残留风险见 [docs/verification.md](docs/verification.md)。
 
-已完成的真实应用验证包括：
+本次更新在最终 Release 构建上的验证结果：
 
-- Markdown 实时预览、光标行显示标记、实时预览/源码切换保留光标与撤销历史；
-- 保存后按字节比较原始 Markdown，确认除用户输入外无重排，CRLF 保留；
-- UTF-16 LE、GB18030 文件的读取、修改、保存与 BOM 保留；
-- 多标签启动与切换、代码语法高亮、查找替换、大纲跳转；
-- 编码/换行菜单、主题切换、图片缩放、剪贴板右键菜单；
-- 未保存关闭提示、取消关闭、保存后退出、`WM_CLOSE` 二次触发、最大化/还原；
-- PDF / 二进制文件的降级提示，以及中文界面下的快捷键/关于弹窗。
+- 新增 Markdown 断言 **56/56** 通过：
+  - 代码块卡片、一键复制、语法高亮、文本可选、编辑与撤销、模式切换 23/23；
+  - 13 种围栏语言（bash、java、csharp、go、sql、powershell、yaml、dockerfile、diff、kotlin、swift、ruby、lua）全部生成高亮 token 29/29；
+  - 在卡片“编辑”中实际输入、点击退出并撤销 4/4。
+- 原有 9 组回归（Markdown 字节级保存、UTF-16/GB18030、查找替换、菜单、关闭流程、`WM_CLOSE`、PDF/二进制降级、语言重识别、剪贴板）**85/85** 通过。
+- 复制按钮复制的代码经 Windows 剪贴板核对，结果为围栏内代码（不含 ```）。
+- 安装包：完整执行 `build.ps1 -Configuration Release -Installer` 成功；静默安装到 `%LOCALAPPDATA%\Programs\ShiroView`，开始菜单/桌面快捷方式创建成功；安装后的 exe 与构建产物 SHA-256 一致，可正常打开示例文件。
+- Windows 集成：安装后 49 个扩展名进入 `Applications\ShiroView.exe\SupportedTypes` 与默认应用 `Capabilities\FileAssociations`，ProgID、右键菜单、App Paths、卸载项均存在；在 Windows“默认应用”列表中已出现 ShiroView（`ShiroView.exe --open-default-apps` 实际打开设置页并截图确认）。
+- 卸载：静默卸载后安装目录、桌面/开始菜单快捷方式、ProgID、Applications、Capabilities、右键菜单、App Paths、`RegisteredApplications` 项和卸载项全部移除；未影响其它应用快捷方式。
 
-启动耗时（自动化测量，含 Playwright/CDP 连接开销）：从进程启动到编辑器可用约 **0.9 秒**（冷、热用户数据目录均低于 1 秒）。
+启动耗时（首轮自动化测量，含 Playwright/CDP 连接开销）：从进程启动到编辑器可用约 **0.9 秒**（冷、热用户数据目录均低于 1 秒）。
 
-未完全自动化验证的部分：原生“另存为”文件对话框内的路径选择（对话框本身已确认能打开）、标题栏拖拽/双击最大化的真实鼠标手感、原生边缘拖拽缩放、多显示器混合 DPI 下的窗口位置恢复。这些逻辑已实现，但需要在真实桌面交互中人工复核。
+未完全自动化验证的部分：原生“另存为 / 打开”文件对话框内的路径选择、标题栏拖拽/双击最大化的真实鼠标手感、原生边缘拖拽缩放、多显示器混合 DPI 下的窗口位置恢复、Windows“打开方式”选择框中的候选逐项核对、安装包图形向导逐页点击、把 ShiroView 手动设为 `.md` 默认程序的最终用户确认。这些逻辑已实现或已注册，但需要在真实桌面交互中人工复核。
 
 ## 后续方向
 
 - PDF 预览（优先）
-- Markdown 表格的表格化渲染与单元格编辑
+- Markdown 表格单元格内直接编辑、嵌套在引用/列表中的块级渲染
 - 文件树 / 大纲增强、外部文件变更提示
 - 拖放打开文件、更多编码选择（如 Big5、Shift_JIS、EUC-KR）
 - CSV / Office / 音视频按需扩展
