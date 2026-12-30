@@ -97,6 +97,24 @@ const legacyFenceLanguages: Record<string, Language> = {
   pgsql: pgSqlLanguage,
   sqlite: sqliteLanguage,
 };
+const standaloneLegacyLanguages: Partial<Record<LanguageId, Language>> = {
+  shell: shellLanguage,
+  powershell: powerShellLanguage,
+  go: goLanguage,
+  java: javaLanguage,
+  csharp: csharpLanguage,
+  kotlin: kotlinLanguage,
+  scala: scalaLanguage,
+  dart: dartLanguage,
+  ruby: rubyLanguage,
+  swift: swiftLanguage,
+  lua: luaLanguage,
+  perl: perlLanguage,
+  r: rLanguage,
+  sql: sqlLanguage,
+  diff: diffLanguage,
+  dockerfile: dockerFileLanguage,
+};
 const markdownSupport = markdown({
   base: markdownLanguage,
   codeLanguages: (info) => codeFenceLanguage(info),
@@ -166,12 +184,19 @@ export function languageExtension(language: LanguageId): Extension {
     return markdownSupport;
   if (language === 'toml')
     return tomlSupport;
+  const legacy = standaloneLegacyLanguages[language];
+  if (legacy)
+    return legacy;
   return supports[language] ?? [];
 }
 
 export function detectLanguage(fileName: string): LanguageId {
   const lower = fileName.toLowerCase();
-  if (['dockerfile', 'makefile', '.gitignore', '.gitattributes', '.editorconfig', '.env'].includes(lower))
+  if (['dockerfile', 'containerfile'].includes(lower))
+    return 'dockerfile';
+  if (['gemfile', 'rakefile', 'vagrantfile'].includes(lower))
+    return 'ruby';
+  if (['makefile', '.gitignore', '.gitattributes', '.editorconfig', '.env'].includes(lower))
     return 'text';
   const dot = lower.lastIndexOf('.');
   const ext = dot >= 0 ? lower.slice(dot) : '';
@@ -181,10 +206,18 @@ export function detectLanguage(fileName: string): LanguageId {
     case '.mdown':
     case '.mkd':
     case '.mdx':
+    case '.mkdn':
+    case '.mdwn':
+    case '.mdtxt':
+    case '.rmd':
       return 'markdown';
     case '.json':
     case '.jsonc':
     case '.json5':
+    case '.jsonl':
+    case '.ndjson':
+    case '.geojson':
+    case '.har':
       return 'json';
     case '.yaml':
     case '.yml':
@@ -205,6 +238,7 @@ export function detectLanguage(fileName: string): LanguageId {
       return 'tsx';
     case '.py':
     case '.pyw':
+    case '.pyi':
       return 'python';
     case '.rs':
       return 'rust';
@@ -217,9 +251,13 @@ export function detectLanguage(fileName: string): LanguageId {
     case '.hh':
     case '.hxx':
     case '.ino':
+    case '.ipp':
+    case '.tpp':
+    case '.inl':
       return 'cpp';
     case '.html':
     case '.htm':
+    case '.xhtml':
       return 'html';
     case '.css':
     case '.scss':
@@ -229,9 +267,56 @@ export function detectLanguage(fileName: string): LanguageId {
     case '.xml':
     case '.xaml':
     case '.plist':
+    case '.xsd':
+    case '.xsl':
+    case '.xslt':
       return 'xml';
     case '.svg':
       return 'svg';
+    case '.sh':
+    case '.bash':
+    case '.zsh':
+    case '.ksh':
+      return 'shell';
+    case '.ps1':
+    case '.psm1':
+    case '.psd1':
+      return 'powershell';
+    case '.go':
+      return 'go';
+    case '.java':
+      return 'java';
+    case '.cs':
+      return 'csharp';
+    case '.kt':
+    case '.kts':
+      return 'kotlin';
+    case '.scala':
+    case '.sc':
+    case '.sbt':
+      return 'scala';
+    case '.dart':
+      return 'dart';
+    case '.rb':
+    case '.rake':
+    case '.gemspec':
+      return 'ruby';
+    case '.swift':
+      return 'swift';
+    case '.lua':
+      return 'lua';
+    case '.pl':
+    case '.pm':
+      return 'perl';
+    case '.r':
+      return 'r';
+    case '.sql':
+      return 'sql';
+    case '.diff':
+    case '.patch':
+      return 'diff';
+    case '.dockerfile':
+      return 'dockerfile';
     default:
       return 'text';
   }
@@ -271,6 +356,38 @@ export function languageLabel(language: LanguageId): string {
       return 'XML';
     case 'svg':
       return 'SVG';
+    case 'shell':
+      return 'Shell';
+    case 'powershell':
+      return 'PowerShell';
+    case 'go':
+      return 'Go';
+    case 'java':
+      return 'Java';
+    case 'csharp':
+      return 'C#';
+    case 'kotlin':
+      return 'Kotlin';
+    case 'scala':
+      return 'Scala';
+    case 'dart':
+      return 'Dart';
+    case 'ruby':
+      return 'Ruby';
+    case 'swift':
+      return 'Swift';
+    case 'lua':
+      return 'Lua';
+    case 'perl':
+      return 'Perl';
+    case 'r':
+      return 'R';
+    case 'sql':
+      return 'SQL';
+    case 'diff':
+      return 'Diff';
+    case 'dockerfile':
+      return 'Dockerfile';
     case 'image':
       return '图片';
   }

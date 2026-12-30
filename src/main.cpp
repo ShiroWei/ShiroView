@@ -1013,9 +1013,9 @@ private:
             dialog->SetOptions(options);
             dialog->SetTitle(L"打开文件");
             const COMDLG_FILTERSPEC filters[] = {
-                { L"支持的文件", L"*.md;*.markdown;*.mdown;*.mkd;*.txt;*.log;*.json;*.yaml;*.yml;*.toml;*.js;*.ts;*.jsx;*.tsx;*.py;*.rs;*.c;*.h;*.cc;*.cpp;*.hpp;*.html;*.css;*.svg;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.ico" },
-                { L"Markdown", L"*.md;*.markdown;*.mdown;*.mkd" },
-                { L"图片", L"*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.ico" },
+                { L"支持的文件", L"*.md;*.markdown;*.mdown;*.mkd;*.mdx;*.txt;*.log;*.json;*.jsonc;*.json5;*.yaml;*.yml;*.toml;*.js;*.mjs;*.cjs;*.jsx;*.ts;*.mts;*.cts;*.tsx;*.py;*.pyw;*.rs;*.c;*.h;*.cc;*.cpp;*.cxx;*.hpp;*.hh;*.hxx;*.ino;*.html;*.htm;*.css;*.scss;*.xml;*.xaml;*.plist;*.svg;*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp;*.ico;*.avif;*.mkdn;*.mdwn;*.mdtxt;*.rmd;*.jsonl;*.ndjson;*.geojson;*.har;*.xhtml;*.xsd;*.xsl;*.xslt;*.ipp;*.tpp;*.inl;*.pyi;*.sass;*.less;*.jfif;*.jpe;*.pjpeg;*.pjp;*.apng;*.sh;*.bash;*.zsh;*.ksh;*.ps1;*.psm1;*.psd1;*.go;*.java;*.cs;*.kt;*.kts;*.scala;*.sc;*.sbt;*.dart;*.rb;*.rake;*.gemspec;*.swift;*.lua;*.pl;*.pm;*.r;*.sql;*.diff;*.patch;*.dockerfile" },
+                { L"Markdown", L"*.md;*.markdown;*.mdown;*.mkd;*.mdx;*.mkdn;*.mdwn;*.mdtxt;*.rmd" },
+                { L"图片", L"*.png;*.jpg;*.jpeg;*.jfif;*.jpe;*.pjpeg;*.pjp;*.webp;*.gif;*.bmp;*.ico;*.avif;*.apng;*.svg" },
                 { L"所有文件", L"*.*" },
             };
             dialog->SetFileTypes(static_cast<UINT>(std::size(filters)), filters);

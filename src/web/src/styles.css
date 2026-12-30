@@ -1543,6 +1543,15 @@ kbd {
   -webkit-user-drag: none;
 }
 
+.image-scroll.is-pannable {
+  cursor: grab;
+}
+
+.image-scroll.is-panning {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .image-error {
   margin: auto;
   color: var(--muted);

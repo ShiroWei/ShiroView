@@ -98,11 +98,23 @@ pnpm run icon
 | 字号增大 / 减小 / 重置 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
 | 快捷键一览 | `F1` |
 
-> 图片预览额外支持鼠标滚轮缩放（10%–800%，以指针位置为锚点，缩放时阻止默认滚动）；工具栏仍提供适应窗口、1:1、放大与缩小，缩放后可用滚动条查看周边。
+> 图片预览额外支持鼠标滚轮缩放（10%–800%，以指针位置为锚点，缩放时阻止默认滚动）和放大后按住鼠标左键拖动平移；工具栏仍提供适应窗口、1:1、放大与缩小，也可使用滚动条查看周边。
+
+## 支持的文件类型
+
+- **Markdown**：`.md`、`.markdown`、`.mdown`、`.mkd`、`.mdx`、`.mkdn`、`.mdwn`、`.mdtxt`、`.rmd`
+- **图片**：`.png`、`.apng`、`.jpg`、`.jpeg`、`.jfif`、`.jpe`、`.pjpeg`、`.pjp`、`.webp`、`.gif`、`.bmp`、`.ico`、`.avif`、`.svg`
+- **配置与数据**：JSON/JSONC/JSON5/JSONL/NDJSON/GeoJSON/HAR、YAML/YML、TOML、XML/XAML/PLIST/XSD/XSL/XSLT、HTML/HTM/XHTML、CSS/SCSS/Sass/Less
+- **代码**：JavaScript/TypeScript/JSX/TSX、Python/PYI、Rust、C/C++（含 IPP/TPP/INL）、C#、Java、Kotlin、Scala、Dart、Go、Ruby、Swift、Lua、Perl、R、Shell、PowerShell、SQL、Diff/Patch、Dockerfile
+- **文本**：`.txt`、`.log` 及任意其他文本文件
+
+安装包注册了上述 100 个扩展名（`.svg` 按图片预览打开）。未识别的文本文件仍按纯文本打开。
 
 ## 已知边界
 
-- PDF 预览尚未实现，目前提供提示并使用系统默认程序打开；CSV、Office 和音视频尚未支持。
+- PDF 预览尚未实现，目前提供提示并使用系统默认程序打开；CSV、Office 和音视频尚未支持；TIFF、HEIC、PSD、JPEG XL 等需要额外解码器的图片格式尚未适配。
+- SVG 以图片预览打开，暂不提供源码编辑切换。
+- 新增的独立语言高亮复用已打包的 CodeMirror legacy modes，未新增 PHP、CMake、LaTeX 等语法包。
 - Markdown 代码块和表格的卡片渲染只处理顶层块，嵌套在引用或列表中的块回退为源码样式；表格暂不支持直接编辑单元格。
 - 原始 HTML 的块级渲染只处理单行块；跨多行、无空行分隔的 HTML 块仍显示源码。复杂 HTML 块标签会被展开为子内容，HTML `<a>` 只显示文本与 `title`，不触发导航。
 - Markdown 徽章等行内图片按源文件行显示，不会自动合并成 GitHub 风格的单行。

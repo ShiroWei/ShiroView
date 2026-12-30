@@ -60,7 +60,7 @@ export function fileIcon(language: string, size = 15): string {
     name = 'image';
   else if (['json', 'yaml', 'toml'].includes(language))
     name = 'fileBrackets';
-  else if (['javascript', 'typescript', 'jsx', 'tsx', 'python', 'rust', 'cpp', 'html', 'css', 'xml', 'svg'].includes(language))
+  else if (['javascript', 'typescript', 'jsx', 'tsx', 'python', 'rust', 'cpp', 'html', 'css', 'xml', 'svg', 'shell', 'powershell', 'go', 'java', 'csharp', 'kotlin', 'scala', 'dart', 'ruby', 'swift', 'lua', 'perl', 'r', 'sql', 'diff', 'dockerfile'].includes(language))
     name = 'fileCode';
   return svgIcon(name, size, `file-icon lang-${language}`);
 }
@@ -94,6 +94,37 @@ export function languageColor(language: string): string {
       return '#e8b86b';
     case 'css':
       return '#6ec9ff';
+    case 'shell':
+      return '#89e051';
+    case 'powershell':
+      return '#7aa7ff';
+    case 'go':
+      return '#63d0e3';
+    case 'java':
+      return '#e8a33d';
+    case 'csharp':
+      return '#b48cff';
+    case 'kotlin':
+    case 'scala':
+      return '#c08cff';
+    case 'dart':
+      return '#4bb7d6';
+    case 'ruby':
+      return '#ff6b6b';
+    case 'swift':
+      return '#ff9d6c';
+    case 'lua':
+      return '#6a9cff';
+    case 'perl':
+      return '#7da7d9';
+    case 'r':
+      return '#6db3f2';
+    case 'sql':
+      return '#e6c07b';
+    case 'diff':
+      return '#b8c7d9';
+    case 'dockerfile':
+      return '#5aa7ff';
     case 'image':
       return '#a8b3c4';
     default:
