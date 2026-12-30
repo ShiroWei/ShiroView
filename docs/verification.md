@@ -1,9 +1,9 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30
-验证对象：ShiroView 0.1.0，首轮 `feat/first-preview` 与第二轮 `feat/markdown-blocks-and-installer`
+验证对象：ShiroView 0.1.0，首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer` 与第三轮 `feat/markdown-html-images`
 
-> 本文件前半部分保留第一轮验证记录；第二轮（Markdown 块渲染修复与 Windows 安装包）的记录见文末“第二轮验证”。
+> 本文件保留第一、二轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）的记录见文末“第三轮验证”。
 
 ## 环境
 
@@ -181,3 +181,55 @@ warm user-data: cdp=486ms editorReady=879ms
 - `verification/errors/2026-12-30-markdown-blocks.md`、`verification/errors/2026-12-30-markdown-block-evidence/`
 - `verification/errors/2026-12-30-installer-registry-paths.md`
 - 用户可见截图见 `docs/screenshots/`
+
+## 第三轮验证：Markdown 原始 HTML 与图片（2026-12-30）
+
+第三轮针对用户反馈“html 语法也不能正常显示，当然也包括图片的显示，例如 ShiroLauncher 的 README 文件”执行。被测分支：`feat/markdown-html-images`。
+
+### 复现与归因
+
+- 复现文件：`E:\WorkSpace\ShiroLauncher\README.zh.md`
+- 修复前证据：`verification/errors/2026-12-30-html-images.md`、`verification/errors/2026-12-30-html-image-evidence/`（`top.png`、`screenshots-section.png`、`top-probe.json`、`section-probe.json`）
+- 根因：
+  - 实时预览只处理 Markdown `Image` 节点和代码块/表格，没有处理 Lezer 的 `HTMLBlock`/`HTMLTag`；
+  - ShiroLauncher 的图标和 7 张截图全部是原始 HTML `<img src="docs/...">`，因此完全不显示；
+  - `<div align="center">` 未生效，HTML 标签以源码显示；
+  - Markdown 图片统一用块级 caption 布局，四个 shields.io 徽章纵向堆叠并重复显示 alt caption；
+  - HTML `<img>` 的 `width` 未被应用。
+- 证据显示远程 Markdown 徽章加载成功（naturalWidth > 0），图片文件存在，排除网络/路径 404 作为主因。
+
+### 实现要点
+
+- 单行 `HTMLBlock`：纯 `<div>` / `</div>` 容器标签行始终隐藏；常见 HTML 片段经 allowlist 清洗后以行内 DOM 渲染；活动行可通过点击恢复原始标签（容器标签修改请用源码模式）。
+- 全文档 `<div align="left|center|right">` 容器扫描，为容器内部行添加居中对齐样式；支持 `align` 属性和 `style="text-align: ..."`。
+- HTML `<img>` 通过 `resolveImage` 复用 Markdown 的相对路径/远程 URL 解析，支持 `width`/`height`/`alt`/`title`，加载失败回退到 alt；图片加载完成后触发 CodeMirror `requestMeasure`。
+- HTML 行内标签（`<b>`、`<strong>`、`<em>`、`<u>`、`<s>`、`<del>`、`<code>`、`<kbd>`、`<a>` 等）隐藏原始标签并应用对应样式。
+- Markdown 图片区分独立块级图片（保留 caption）与行内图片（徽章等，无 caption、inline 布局）。
+- 安全清洗：移除 `<script>`、`<style>`、`<iframe>`、`<object>`、表单控件等危险标签；不保留 `on*` 事件属性、`style`、`class`；`<a>` 渲染为不可导航文本，避免注入。
+- 已知边界：多行原始 `HTMLBlock`（例如无空行分隔的 `<details>`/`<table>`）仍显示源码；复杂 HTML 块标签被展开为子内容；HTML 链接当前不响应点击；Markdown 徽章仍按源文件行逐行显示（不会自动合并成单行）。
+
+### 验证结果（修复后，当前 Release 构建）
+
+| 范围 | 通过的断言 | 关键证据 |
+| --- | --- | --- |
+| ShiroLauncher `README.zh.md` 真实渲染 | 19/19 | 可见源码中不再出现 `<div...>`、`<img...>`、`<p>`；18 行居中对齐；8 张本地 HTML 图片（256px 图标按 128px、7 张截图按 520px）全部加载；4 张 Markdown 徽章成为行内图片、无 caption；点击渲染的 HTML 图片可恢复 `<img src="docs/icon.png">` 源码，点击正文恢复渲染；源码模式显示原始 HTML；切回实时预览恢复渲染 |
+| HTML 行内标签与安全清洗 | 13/13 | 粗体/斜体/下划线/删除线/行内代码/链接文本均显示；`<script>` 内容不执行、DOM 中无 `script`；`<a>` 不注入真实链接；`img[onerror]` 与所有事件属性数量为 0；`window.__htmlXss` 保持 null；缺失图片显示 alt 回退；`div` 容器居中生效；源码模式保留原始 HTML |
+| 独立 Markdown 图片与 ShiroView README | 6/6 | 独立图片保留块级展示与 caption，加载成功；ShiroView README 顶部 HTML 居中容器与 HTML 图标渲染正常，5 张徽章为行内图片 |
+| 全量回归 | 173/173 | 14 组测试：上一轮 9 组旧回归 85/85、代码块/表格 23/23、围栏语言高亮 29/29、块内编辑撤销 4/4、ShiroLauncher HTML 19/19、HTML 行内/安全 13/13 |
+| 第三轮合计 | 179/179 | 上述 173 条，加上独立图片/ShiroView README 6 条（单独运行） |
+
+### 本地证据（第三轮）
+
+- 修复前：`verification/errors/2026-12-30-html-image-evidence/`（截图与 DOM 探针）
+- 修复后截图/探针：`verification/html-images-round3/top.png`、`screenshots-section.png`、`top-probe.json`、`html-images-loaded.json`、`section-probe.json`
+- 测试脚本归档：`verification/scripts/test-markdown-html.mjs`、`test-markdown-html-inline.mjs`、`test-markdown-image-block.mjs`、`inspect-inline-html-tree.mjs`、`inspect-markdown-html-tree.mjs`
+- 全量回归日志：`verification/regression-round3/`（14 组，`summary.txt` 与各组 `.log`）
+- 独立图片测试日志：`verification/html-images-round3/test-image-block.log`
+- 错误归因报告：`verification/errors/2026-12-30-html-images.md`
+- 用户可见截图新增：`docs/screenshots/html-readme.png`（ShiroLauncher README 在 ShiroView 中的渲染）
+
+### 安装包重建（第三轮）
+
+- 在执行完所有代码与文档修改后，完整执行 `.\build.ps1 -Configuration Release -Installer`：通过；安装包 `out\installer\ShiroView-0.1.0-Setup.exe` 约 7.1 MB。
+- 静默安装验证：安装目录中的 `README.md`、`docs/verification.md`、`docs/screenshots/html-readme.png` 为最新版本；安装后的 `ShiroView.exe` 与 `out\x64\Release\ShiroView.exe` 的 SHA-256 一致；49 个 `Applications\ShiroView.exe\SupportedTypes` 值与 49 个 `Capabilities\FileAssociations` 值存在；从安装目录启动可正常打开示例 Markdown。
+- 静默卸载验证：安装目录与注册项全部移除。第三轮未改动安装包脚本，沿用第二轮建立的安装/卸载与 Windows 集成逻辑。

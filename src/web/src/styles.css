@@ -2195,6 +2195,132 @@ kbd {
   font-size: 0.72em;
 }
 
+/* Inline Markdown images (badges and images inside text) */
+.editor-host.rich-markdown .cm-md-inline-image {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin: 0 2px;
+  vertical-align: middle;
+}
+
+.editor-host.rich-markdown .cm-md-inline-image img {
+  display: inline-block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  object-fit: contain;
+}
+
+/* Raw HTML rendered inside Markdown */
+.editor-host.rich-markdown .cm-md-html-fragment {
+  display: inline;
+  white-space: normal;
+}
+
+.editor-host.rich-markdown .cm-md-html-image-wrap {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.editor-host.rich-markdown .cm-md-html-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--canvas-bg);
+  object-fit: contain;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+}
+
+.editor-host.rich-markdown .cm-md-html-image-fallback {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  background: var(--panel-strong);
+  color: var(--muted);
+  font-size: 0.78em;
+}
+
+.editor-host.rich-markdown .cm-md-html-heading {
+  color: var(--md-heading);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.editor-host.rich-markdown .cm-md-html-h1 {
+  font-size: 1.95em;
+  line-height: 1.28;
+}
+
+.editor-host.rich-markdown .cm-md-html-h2 {
+  font-size: 1.55em;
+  line-height: 1.32;
+}
+
+.editor-host.rich-markdown .cm-md-html-h3 {
+  font-size: 1.3em;
+  line-height: 1.38;
+}
+
+.editor-host.rich-markdown .cm-md-html-fragment code,
+.editor-host.rich-markdown .cm-md-html-fragment kbd {
+  padding: 1.5px 4px;
+  border-radius: 4px;
+  background: var(--md-inline-code-bg);
+  color: var(--md-code-text);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.editor-host.rich-markdown .cm-md-underline {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.editor-host.rich-markdown .cm-md-mark {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--search-match);
+  color: inherit;
+}
+
+.editor-host.rich-markdown .cm-md-html-sup {
+  font-size: 0.75em;
+  vertical-align: super;
+}
+
+.editor-host.rich-markdown .cm-md-html-sub {
+  font-size: 0.75em;
+  vertical-align: sub;
+}
+
+.editor-host.rich-markdown .cm-line.cm-md-html-align-center {
+  text-align: center;
+}
+
+.editor-host.rich-markdown .cm-line.cm-md-html-align-right {
+  text-align: right;
+}
+
+.editor-host.rich-markdown .cm-line.cm-md-html-align-center .cm-md-image {
+  align-items: center;
+}
+
+.editor-host.rich-markdown .cm-line.cm-md-html-align-right .cm-md-image {
+  align-items: flex-end;
+}
+
 /* Custom titlebar edge resize cursors */
 html[data-resize="left"] body,
 html[data-resize="left"] body * {
