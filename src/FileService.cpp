@@ -281,14 +281,16 @@ std::string ExtensionOf(const std::filesystem::path& path)
 bool IsMarkdownExtension(const std::string& extension)
 {
     return extension == ".md" || extension == ".markdown" || extension == ".mdown" || extension == ".mkd" ||
-           extension == ".mdx";
+           extension == ".mdx" || extension == ".mkdn" || extension == ".mdwn" || extension == ".mdtxt" ||
+           extension == ".rmd";
 }
 
 bool ImageMimeForExtension(const std::string& extension, std::string& mime)
 {
-    if (extension == ".png")
+    if (extension == ".png" || extension == ".apng")
         mime = "image/png";
-    else if (extension == ".jpg" || extension == ".jpeg")
+    else if (extension == ".jpg" || extension == ".jpeg" || extension == ".jfif" || extension == ".jpe" ||
+             extension == ".pjpeg" || extension == ".pjp")
         mime = "image/jpeg";
     else if (extension == ".webp")
         mime = "image/webp";

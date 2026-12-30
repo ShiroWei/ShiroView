@@ -18,6 +18,22 @@ export type LanguageId =
   | 'css'
   | 'xml'
   | 'svg'
+  | 'shell'
+  | 'powershell'
+  | 'go'
+  | 'java'
+  | 'csharp'
+  | 'kotlin'
+  | 'scala'
+  | 'dart'
+  | 'ruby'
+  | 'swift'
+  | 'lua'
+  | 'perl'
+  | 'r'
+  | 'sql'
+  | 'diff'
+  | 'dockerfile'
   | 'image';
 
 export type EncodingId = 'utf-8' | 'utf-16le' | 'utf-16be' | 'gb18030' | 'ansi';

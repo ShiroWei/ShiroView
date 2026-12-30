@@ -1,11 +1,13 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30
-验证对象：ShiroView 0.1.0，首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope` 与第五轮 `feat/image-wheel-zoom`
+验证对象：ShiroView 0.1.0，首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom` 与第六轮 `feat/image-pan-formats`
 
-> 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）与第五轮（图片预览滚轮缩放）的记录见文末。
+> 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）、第五轮（图片预览滚轮缩放）与第六轮（图片拖拽平移与格式适配）的记录见文末。
 >
 > 当前安装包已改为机器级安装（Program Files + 管理员权限 + HKLM）。第二、三轮中“按用户安装”“无需管理员权限”“`%LOCALAPPDATA%\Programs\ShiroView`”“HKCU”等安装记录仅代表当时版本；当前版本的安装权限与范围以第四轮为准。
+>
+> 自第六轮起安装包注册 100 个扩展名；此前二至五轮记录中的 49 个为当时版本。
 
 ## 环境
 
@@ -298,3 +300,34 @@ warm user-data: cdp=486ms editorReady=879ms
   - 两个图片预览用例均无 console/page error。
 - 本轮未重跑之前的 179 条回归断言；改动仅在 `createImageTab` 图片预览交互，typecheck 与构建通过。
 - 记录与截图：`verification/image-wheel-round5/test.log`、`verification/image-wheel-round5/wheel-anchor.png`；测试脚本：`verification/scripts/test-image-wheel.mjs`。
+
+## 第六轮验证：图片拖拽平移与格式适配（2026-12-30）
+
+用户要求“按住拖动平移一起做、内嵌图片不用，并把好做的适配格式一起做了”。被测分支：`feat/image-pan-formats`。
+
+### 实现摘要
+
+- 图片预览：放大后可按住鼠标左键拖动平移，使用 pointer capture、`is-pannable`/`is-panning` 状态与抓取光标；适应窗口状态不可拖动；不处理 Markdown 内嵌图片。
+- 独立语言高亮：复用已导入的 CodeMirror legacy modes，为独立文件增加 Shell、PowerShell、Go、Java、C#、Kotlin、Scala、Dart、Ruby、Swift、Lua、Perl、R、SQL、Diff、Dockerfile 支持；此前这些模式仅用于 Markdown 代码围栏。
+- 扩展名别名：Markdown `.mkdn/.mdwn/.mdtxt/.rmd`，JSON `.jsonl/.ndjson/.geojson/.har`，HTML `.xhtml`，XML `.xsd/.xsl/.xslt`，C/C++ `.ipp/.tpp/.inl`，Python `.pyi`，CSS `.sass/.less`。
+- 图片别名/格式：`.jfif/.jpe/.pjpeg/.pjp` 按 JPEG、`.apng` 按 PNG 处理；文件对话框的“图片”过滤器补上 `.avif/.apng/.svg` 等；`.svg` 继续作为图片预览打开。
+- 文件对话框“支持的文件”过滤器和安装包注册表扩展名均同步扩展到 100 个；Markdown 扩展判定（宿主）加入新的 Markdown 别名。
+- 未新增第三方语言语法包；未适配 TIFF/HEIC/PSD 等需要额外解码器的图片格式；未处理内嵌图片灯箱。
+
+### 验证结果
+
+- `pnpm run typecheck` 通过；`pnpm run build` 生成单文件前端（1,203.20 kB，gzip 465.30 kB）；`.\build.ps1 -Configuration Release -SkipWeb` 原生构建通过。
+- 真实 WebView2 交互测试：
+  - 图片拖拽平移 **12/12**：适应状态不可拖动；244% 下出现可平移光标状态；向左/上拖动 140/90 px，`scrollLeft` 876→1016、`scrollTop` 546→636；松手后状态清除且滚动保持；适应状态拖动无效果；无 console/page error。
+  - 独立格式与别名 **56/56**：同时打开 27 个格式文件；所有新独立语言标签与高亮 token 正确；`Dockerfile` 文件名和 `.dockerfile` 扩展名均识别为 Dockerfile；四个 Markdown 别名均进入富文本实时预览；JSON/HTML/XML/C++/Python/CSS 别名 token 正常；无 console/page error。
+  - 图片别名 **13/13**：`.jfif/.jpe/.pjpeg/.pjp` 实际 JPEG、`.apng`、`.svg` 共 6 个文件均加载成功（1200×700 / 320×180）并显示“图片”标签；无 console/page error。
+  - 滚轮缩放回归 **21/21**：原有 10%–800%、指针锚点、滚轮防滚动与按钮行为不受拖拽平移影响。
+  - 本轮聚焦测试合计 **102/102**。
+- 静态同步检查：安装包 `SupportedTypes=100`、`Capabilities\FileAssociations=100`，两组名称一致且唯一；`main.cpp` 的“支持的文件”过滤器恰好包含这 100 个扩展名；“图片”过滤器包含 14 个图片扩展名；`HKCU=0`、`HKLM=215`。
+- 本轮未重跑之前的 179 条回归断言；改动集中在图片预览交互、语言检测/高亮、文件对话框过滤与安装包扩展名列表。安装包运行安装验证仍受前一轮所述的非提升会话/UAC 限制。
+
+### 证据
+
+- 日志与截图：`verification/pan-formats-round6/test-pan.log`、`test-extra-formats.log`、`test-image-formats.log`、`test-wheel-regression.log`、`static-associations.log`、`pan-drag.png`
+- 归档测试脚本：`verification/scripts/test-image-pan.mjs`、`test-extra-formats.mjs`、`test-image-formats.mjs`、`test-image-wheel.mjs`
+- 安装包扩展名生成脚本：`verification/scripts/sync-installer-formats-round6.mjs`

@@ -28,9 +28,9 @@
 - **Markdown 源码模式** — 使用 `Ctrl+Shift+M` 在实时预览与源码之间切换。两种模式编辑同一份文档，光标和撤销历史保留，保存时不会重排 Markdown。
 - **代码块与表格** — 围栏代码块显示为带语法高亮的卡片，可选中文本、一键复制或切回源码编辑；表格支持表头、列对齐与单元格行内格式。
 - **HTML README** — 安全渲染 README 常用的原始 HTML，包括居中容器、行内标签和 `<img>`；支持相对路径图片与 `width`/`height` 属性。
-- **通用代码编辑** — 支持 Markdown、JSON、YAML、TOML、JavaScript/TypeScript、Python、Rust、C/C++、HTML、CSS、XML/SVG 等语言的语法高亮、行号、折叠、自动缩进、括号匹配和查找替换。
+- **通用代码编辑** — 支持 Markdown、JSON、YAML、TOML、JavaScript/TypeScript、Python、Rust、C/C++、C#、Java、Kotlin、Scala、Dart、Go、Ruby、Swift、Lua、Perl、R、Shell、PowerShell、SQL、Diff、Dockerfile、HTML、CSS、XML 等语言的语法高亮、行号、折叠、自动缩进、括号匹配和查找替换。
 - **编码与保存保真** — 自动识别 UTF-8、UTF-16 LE/BE、GB18030，保留 BOM 与换行符，并通过原子替换写入。
-- **图片预览** — 支持 PNG、JPEG、WebP、GIF、BMP、ICO、AVIF，提供适应窗口、1:1、工具栏缩放与以指针为锚点的鼠标滚轮缩放（10%–800%）；PDF 和二进制文件交给系统默认程序打开。
+- **图片预览** — 支持 PNG、JPEG（含 JFIF/JPE/PJPEG/PJP）、WebP、GIF、BMP、ICO、AVIF、APNG 与 SVG，提供适应窗口、1:1、工具栏缩放、以指针为锚点的鼠标滚轮缩放（10%–800%），放大后可按住拖动平移；PDF 和二进制文件交给系统默认程序打开。
 - **Windows 集成** — 安装包会为所有用户添加开始菜单和可选桌面快捷方式、文件右键“用 ShiroView 打开”，并注册到 Windows 的“打开方式”和默认应用列表。
 - **轻量原生外壳** — C++/Win32 宿主加单个内嵌 WebView2 前端，不强制显示侧边栏或文件树，让文档始终处于界面中心。
 - **标签页、查找与大纲** — 多标签、最近文件、文档大纲和查找替换直接可用，不额外占用窗口。
@@ -68,6 +68,8 @@
 ## 📥 安装
 
 前往 [GitHub Releases](https://github.com/ShiroWei/ShiroView/releases) 下载最新版本。下载后解压至任意目录，运行 `ShiroView.exe` 即可。
+
+发布包同时提供便携 ZIP，解压后运行 `ShiroView.exe` 即可，无需安装；运行需要系统已安装 WebView2 Runtime。
 
 如需开始菜单快捷方式和 Windows 集成，请运行发布包中的安装程序。安装程序需要管理员权限，会为所有用户安装到 Program Files，将 ShiroView 注册到 Windows“打开方式”和默认应用列表，并可从 Windows 设置中卸载。ShiroView 本身以普通用户身份运行。具体默认文件类型仍需在 Windows 设置中确认。
 

@@ -1115,6 +1115,11 @@ class ShiroViewApp {
     const MAX_IMAGE_ZOOM = 8;
     const WHEEL_ZOOM_SENSITIVITY = 0.0015;
 
+    const updatePanState = () => {
+      const canPan = scroll.scrollWidth > scroll.clientWidth + 1 || scroll.scrollHeight > scroll.clientHeight + 1;
+      scroll.classList.toggle('is-pannable', canPan);
+    };
+
     const applyZoom = () => {
       if (image.fit) {
         img.style.width = '';
@@ -1131,7 +1136,8 @@ class ShiroViewApp {
         zoomLabel.textContent = `${Math.round(image.zoom * 100)}%`;
         fitButton.classList.remove('is-active');
       }
-      zoomLabel.title = '缩放比例（鼠标滚轮缩放）';
+      zoomLabel.title = '缩放比例（鼠标滚轮缩放；放大后按住拖动平移）';
+      updatePanState();
     };
 
     const fitScale = (): number => {
@@ -1208,6 +1214,42 @@ class ShiroViewApp {
       const base = image.fit ? fitScale() : image.zoom;
       zoomAtPointer(base * factor, event.clientX, event.clientY);
     }, { passive: false });
+
+    let panPointer: { id: number; x: number; y: number; left: number; top: number } | null = null;
+    const stopPanning = (pointerId?: number) => {
+      if (!panPointer || (pointerId !== undefined && panPointer.id !== pointerId))
+        return;
+      if (scroll.hasPointerCapture(panPointer.id))
+        scroll.releasePointerCapture(panPointer.id);
+      panPointer = null;
+      scroll.classList.remove('is-panning');
+    };
+    scroll.addEventListener('pointerenter', updatePanState);
+    scroll.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0)
+        return;
+      if (scroll.scrollWidth <= scroll.clientWidth && scroll.scrollHeight <= scroll.clientHeight)
+        return;
+      panPointer = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        left: scroll.scrollLeft,
+        top: scroll.scrollTop,
+      };
+      scroll.classList.add('is-panning');
+      scroll.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    scroll.addEventListener('pointermove', (event) => {
+      if (!panPointer || event.pointerId !== panPointer.id)
+        return;
+      scroll.scrollLeft = panPointer.left - (event.clientX - panPointer.x);
+      scroll.scrollTop = panPointer.top - (event.clientY - panPointer.y);
+    });
+    scroll.addEventListener('pointerup', (event) => stopPanning(event.pointerId));
+    scroll.addEventListener('pointercancel', (event) => stopPanning(event.pointerId));
+    scroll.addEventListener('lostpointercapture', (event) => stopPanning(event.pointerId));
 
     img.src = image.dataUrl;
     return tab;

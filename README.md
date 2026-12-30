@@ -28,9 +28,9 @@
 - **Markdown Source Mode** — Switch between live preview and source with `Ctrl+Shift+M`. Both modes edit the same document, so cursor and undo history are preserved and saving never reformats the Markdown.
 - **Code Cards & Tables** — Fenced code blocks render as syntax-highlighted cards with selectable text, a copy button and a source-edit button. Tables render with headers, alignment and inline formatting.
 - **HTML READMEs** — Raw HTML used by README layouts, including centered containers, inline styling and `<img>` tags, renders safely. Relative images and `width`/`height` attributes are supported.
-- **General Code Editing** — Syntax highlighting, line numbers, folding, auto-indent, bracket matching and find/replace for Markdown, JSON, YAML, TOML, JavaScript/TypeScript, Python, Rust, C/C++, HTML, CSS, XML/SVG and more.
+- **General Code Editing** — Syntax highlighting, line numbers, folding, auto-indent, bracket matching and find/replace for Markdown, JSON, YAML, TOML, JavaScript/TypeScript, Python, Rust, C/C++, C#, Java, Kotlin, Scala, Dart, Go, Ruby, Swift, Lua, Perl, R, Shell, PowerShell, SQL, Diff, Dockerfile, HTML, CSS, XML and more.
 - **Encoding & Save Fidelity** — Detects UTF-8, UTF-16 LE/BE and GB18030, preserves BOMs and line endings, and saves through atomic file replacement.
-- **Image Preview** — View PNG, JPEG, WebP, GIF, BMP, ICO and AVIF images with fit, 1:1, toolbar zoom and pointer-anchored mouse-wheel zoom (10%–800%). PDF and binary files fall back to the system app.
+- **Image Preview** — View PNG, JPEG (including JFIF/JPE/PJPEG/PJP), WebP, GIF, BMP, ICO, AVIF, APNG and SVG images with fit, 1:1, toolbar zoom, pointer-anchored mouse-wheel zoom (10%–800%) and drag-to-pan when zoomed. PDF and binary files fall back to the system app.
 - **Windows Integration** — The installer adds Start Menu and optional desktop shortcuts for all users, an “Open with ShiroView” right-click entry, and registration in Windows Open With and Default Apps.
 - **Lightweight Shell** — A native Win32 host with a single embedded WebView2 UI. No sidebars or file tree are forced; the document stays in front.
 - **Tabs, Search and Outline** — Multiple tabs, recent files, document outline and find/replace are available without extra windows.
@@ -68,6 +68,8 @@
 ## 📥 Installation
 
 Download the latest release from [GitHub Releases](https://github.com/ShiroWei/ShiroView/releases). Extract the archive to any directory and run `ShiroView.exe`.
+
+A portable ZIP is also included; extract it and run the executable without installation. It uses the system WebView2 Runtime.
 
 For Start Menu shortcuts and Windows integration, run the installer included in the release. It requires administrator privileges, installs for all users under Program Files, registers ShiroView in Open With and the Default Apps list, and can be uninstalled from Windows Settings. ShiroView itself runs as a standard user. Default file types are confirmed in Windows Settings.
 
