@@ -30,7 +30,7 @@
 - **HTML READMEs** — Raw HTML used by README layouts, including centered containers, inline styling and `<img>` tags, renders safely. Relative images and `width`/`height` attributes are supported.
 - **General Code Editing** — Syntax highlighting, line numbers, folding, auto-indent, bracket matching and find/replace for Markdown, JSON, YAML, TOML, JavaScript/TypeScript, Python, Rust, C/C++, HTML, CSS, XML/SVG and more.
 - **Encoding & Save Fidelity** — Detects UTF-8, UTF-16 LE/BE and GB18030, preserves BOMs and line endings, and saves through atomic file replacement.
-- **Image Preview** — View PNG, JPEG, WebP, GIF, BMP, ICO and AVIF images with fit, 1:1 and zoom. PDF and binary files fall back to the system app.
+- **Image Preview** — View PNG, JPEG, WebP, GIF, BMP, ICO and AVIF images with fit, 1:1, toolbar zoom and pointer-anchored mouse-wheel zoom (10%–800%). PDF and binary files fall back to the system app.
 - **Windows Integration** — The installer adds Start Menu and optional desktop shortcuts for all users, an “Open with ShiroView” right-click entry, and registration in Windows Open With and Default Apps.
 - **Lightweight Shell** — A native Win32 host with a single embedded WebView2 UI. No sidebars or file tree are forced; the document stays in front.
 - **Tabs, Search and Outline** — Multiple tabs, recent files, document outline and find/replace are available without extra windows.
