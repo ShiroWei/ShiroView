@@ -11,6 +11,7 @@
   - 需要“使用 C++ 的桌面开发”工作负载
 - Node.js 20+ 与 pnpm（重新构建前端时需要）
 - Inno Setup 7（构建安装包时需要；已测试 7.1.1）
+- 安装/卸载 ShiroView 需要管理员权限；安装后的 ShiroView 本身以普通用户身份运行
 - Git Bash 或 PowerShell 均可运行构建脚本
 
 ## 构建
@@ -52,10 +53,12 @@ pnpm run icon
 
 ## 安装与 Windows 集成
 
-- 安装包按当前用户安装到 `%LOCALAPPDATA%\Programs\ShiroView`，无需管理员权限；生成开始菜单快捷方式，可选生成桌面快捷方式。
-- 安装时可选择把 ShiroView 加入“打开方式”和默认应用列表，以及添加文件右键菜单“用 ShiroView 打开”；Windows 11 的该右键项位于“显示更多选项”。
+- 安装程序默认请求管理员权限（UAC），安装到 `C:\Program Files\ShiroView`（`{autopf}\ShiroView`），为所有用户创建开始菜单快捷方式和可选的桌面快捷方式。
+- 安装时可选择为所有用户把 ShiroView 加入“打开方式”和默认应用列表，以及添加文件右键菜单“用 ShiroView 打开”；Windows 11 的该右键项位于“显示更多选项”。相关注册表项位于 `HKLM`。
 - 安装器不会静默修改默认程序。完成页可打开 Windows“默认应用”设置；应用内“帮助 → 默认应用设置…”和开始菜单“ShiroView 默认应用设置”也会打开同一设置入口，默认文件类型需在设置中确认。
-- 卸载可从 Windows 设置或运行安装目录中的 `unins000.exe`；用户设置位于 `%LOCALAPPDATA%\ShiroView`，卸载时默认保留。
+- 卸载需要管理员权限，可从 Windows 设置或运行安装目录中的 `unins000.exe`；用户设置位于 `%LOCALAPPDATA%\ShiroView`，卸载时默认保留。
+- 安装后的 `ShiroView.exe` 以普通用户权限运行，不默认请求管理员；仅在编辑受保护位置的文本文件时，才需要用户主动选择“以管理员身份运行”。
+- 旧版本（默认安装在 `%LOCALAPPDATA%\Programs\ShiroView` 的按用户版本）与新机器级版本使用同一个 AppId；升级前建议先从 Windows 设置卸载旧版本，避免留下两份副本。
 - 安装包当前未签名，Windows SmartScreen 可能显示“未知发布者”。
 
 ## 运行与调试
