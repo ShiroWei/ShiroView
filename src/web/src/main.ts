@@ -835,8 +835,7 @@ class ShiroViewApp {
       button.type = 'button';
       button.title = entry.path;
       const icon = el('span', 'recent-icon');
-      icon.style.color = languageColor(language);
-      icon.innerHTML = fileIcon(language, 16);
+      icon.innerHTML = fileIcon(language, 18);
       const text = el('span', 'recent-text');
       text.append(el('span', 'recent-name', entry.name));
       text.append(el('span', 'recent-dir', pathDirName(entry.path)));
@@ -859,9 +858,8 @@ class ShiroViewApp {
       tabElement.title = tab.path ?? tab.name;
 
       const iconWrap = el('span', 'tab-icon-wrap');
-      iconWrap.style.color = languageColor(tab.language);
       const icon = el('span', 'tab-icon');
-      icon.innerHTML = fileIcon(tab.language, 15);
+      icon.innerHTML = fileIcon(tab.language, 18);
       const dirty = el('span', 'tab-dirty');
       dirty.title = '有未保存的更改';
       iconWrap.append(icon, dirty);

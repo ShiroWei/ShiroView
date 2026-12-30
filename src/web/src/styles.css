@@ -499,8 +499,8 @@ kbd {
 
 .tab-icon-wrap {
   position: relative;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: none;
   display: flex;
   align-items: center;
@@ -509,6 +509,11 @@ kbd {
 
 .tab-icon {
   display: flex;
+}
+
+.file-type-icon {
+  display: block;
+  flex: none;
 }
 
 .tab-icon svg {

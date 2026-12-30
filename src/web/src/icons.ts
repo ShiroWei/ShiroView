@@ -1,4 +1,35 @@
 import appIconUrl from './assets/shiro-icon.png';
+import codeFileIcon from './assets/file-icons/code.png';
+import cppFileIcon from './assets/file-icons/cpp.png';
+import csharpFileIcon from './assets/file-icons/csharp.png';
+import cssFileIcon from './assets/file-icons/css.png';
+import dartFileIcon from './assets/file-icons/dart.png';
+import diffFileIcon from './assets/file-icons/diff.png';
+import dockerfileFileIcon from './assets/file-icons/dockerfile.png';
+import goFileIcon from './assets/file-icons/go.png';
+import htmlFileIcon from './assets/file-icons/html.png';
+import imageFileIcon from './assets/file-icons/image.png';
+import javaFileIcon from './assets/file-icons/java.png';
+import javascriptFileIcon from './assets/file-icons/javascript.png';
+import jsonFileIcon from './assets/file-icons/json.png';
+import kotlinFileIcon from './assets/file-icons/kotlin.png';
+import luaFileIcon from './assets/file-icons/lua.png';
+import markdownFileIcon from './assets/file-icons/markdown.png';
+import perlFileIcon from './assets/file-icons/perl.png';
+import powershellFileIcon from './assets/file-icons/powershell.png';
+import pythonFileIcon from './assets/file-icons/python.png';
+import rFileIcon from './assets/file-icons/r.png';
+import rubyFileIcon from './assets/file-icons/ruby.png';
+import rustFileIcon from './assets/file-icons/rust.png';
+import scalaFileIcon from './assets/file-icons/scala.png';
+import shellFileIcon from './assets/file-icons/shell.png';
+import sqlFileIcon from './assets/file-icons/sql.png';
+import swiftFileIcon from './assets/file-icons/swift.png';
+import textFileIcon from './assets/file-icons/text.png';
+import tomlFileIcon from './assets/file-icons/toml.png';
+import typescriptFileIcon from './assets/file-icons/typescript.png';
+import xmlFileIcon from './assets/file-icons/xml.png';
+import yamlFileIcon from './assets/file-icons/yaml.png';
 
 export function svgIcon(name: string, size = 16, className = ''): string {
   const paths: Record<string, string> = {
@@ -54,15 +85,91 @@ export function brandMark(size = 20, className = ''): string {
   return `<img class="app-mark ${className}" src="${appIconUrl}" width="${size}" height="${size}" alt="" draggable="false">`;
 }
 
+export const FILE_ICON_IDS = [
+  'markdown', 'text', 'image', 'code', 'json', 'yaml', 'toml', 'html', 'css', 'xml',
+  'javascript', 'typescript', 'python', 'rust', 'cpp', 'csharp', 'java', 'kotlin', 'scala', 'dart',
+  'go', 'ruby', 'swift', 'lua', 'perl', 'r', 'shell', 'powershell', 'sql', 'diff', 'dockerfile',
+] as const;
+
+export type FileIconId = (typeof FILE_ICON_IDS)[number];
+
+const FILE_ICON_URLS: Record<FileIconId, string> = {
+  markdown: markdownFileIcon,
+  text: textFileIcon,
+  image: imageFileIcon,
+  code: codeFileIcon,
+  json: jsonFileIcon,
+  yaml: yamlFileIcon,
+  toml: tomlFileIcon,
+  html: htmlFileIcon,
+  css: cssFileIcon,
+  xml: xmlFileIcon,
+  javascript: javascriptFileIcon,
+  typescript: typescriptFileIcon,
+  python: pythonFileIcon,
+  rust: rustFileIcon,
+  cpp: cppFileIcon,
+  csharp: csharpFileIcon,
+  java: javaFileIcon,
+  kotlin: kotlinFileIcon,
+  scala: scalaFileIcon,
+  dart: dartFileIcon,
+  go: goFileIcon,
+  ruby: rubyFileIcon,
+  swift: swiftFileIcon,
+  lua: luaFileIcon,
+  perl: perlFileIcon,
+  r: rFileIcon,
+  shell: shellFileIcon,
+  powershell: powershellFileIcon,
+  sql: sqlFileIcon,
+  diff: diffFileIcon,
+  dockerfile: dockerfileFileIcon,
+};
+
+const LANGUAGE_FILE_ICONS: Record<string, FileIconId> = {
+  markdown: 'markdown',
+  text: 'text',
+  image: 'image',
+  json: 'json',
+  yaml: 'yaml',
+  toml: 'toml',
+  html: 'html',
+  css: 'css',
+  xml: 'xml',
+  javascript: 'javascript',
+  jsx: 'javascript',
+  typescript: 'typescript',
+  tsx: 'typescript',
+  python: 'python',
+  rust: 'rust',
+  cpp: 'cpp',
+  csharp: 'csharp',
+  java: 'java',
+  kotlin: 'kotlin',
+  scala: 'scala',
+  dart: 'dart',
+  go: 'go',
+  ruby: 'ruby',
+  swift: 'swift',
+  lua: 'lua',
+  perl: 'perl',
+  r: 'r',
+  shell: 'shell',
+  powershell: 'powershell',
+  sql: 'sql',
+  diff: 'diff',
+  dockerfile: 'dockerfile',
+  svg: 'image',
+};
+
+export function fileIconId(language: string): FileIconId {
+  return LANGUAGE_FILE_ICONS[language] ?? 'code';
+}
+
 export function fileIcon(language: string, size = 15): string {
-  let name = 'fileText';
-  if (language === 'image')
-    name = 'image';
-  else if (['json', 'yaml', 'toml'].includes(language))
-    name = 'fileBrackets';
-  else if (['javascript', 'typescript', 'jsx', 'tsx', 'python', 'rust', 'cpp', 'html', 'css', 'xml', 'svg', 'shell', 'powershell', 'go', 'java', 'csharp', 'kotlin', 'scala', 'dart', 'ruby', 'swift', 'lua', 'perl', 'r', 'sql', 'diff', 'dockerfile'].includes(language))
-    name = 'fileCode';
-  return svgIcon(name, size, `file-icon lang-${language}`);
+  const id = fileIconId(language);
+  return `<img class="file-type-icon file-icon-${id}" data-icon-id="${id}" src="${FILE_ICON_URLS[id]}" width="${size}" height="${size}" alt="" draggable="false">`;
 }
 
 export function languageColor(language: string): string {

@@ -201,6 +201,20 @@ export function detectLanguage(fileName: string): LanguageId {
   const dot = lower.lastIndexOf('.');
   const ext = dot >= 0 ? lower.slice(dot) : '';
   switch (ext) {
+    case '.png':
+    case '.apng':
+    case '.jpg':
+    case '.jpeg':
+    case '.jfif':
+    case '.jpe':
+    case '.pjpeg':
+    case '.pjp':
+    case '.webp':
+    case '.gif':
+    case '.bmp':
+    case '.ico':
+    case '.avif':
+      return 'image';
     case '.md':
     case '.markdown':
     case '.mdown':
