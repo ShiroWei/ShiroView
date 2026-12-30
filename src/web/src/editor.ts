@@ -51,6 +51,7 @@ export interface ShiroEditorOptions {
   language: LanguageId;
   markdownRich: boolean;
   wrap: boolean;
+  indentSize: number | null;
   resolveImage: (source: string, alt: string) => string | null;
   copyText: (text: string) => Promise<boolean>;
   openExternal: (url: string) => void;
@@ -80,6 +81,7 @@ export class ShiroEditor {
   private readonly wrapCompartment = new Compartment();
   private readonly livePreviewCompartment = new Compartment();
   private readonly languageCompartment = new Compartment();
+  private readonly indentCompartment = new Compartment();
   private readonly host: HTMLElement;
   private rich: boolean;
 
@@ -106,9 +108,16 @@ export class ShiroEditor {
 
   private languageExtensions(): Extension {
     const extensions: Extension[] = [languageExtension(this.language)];
-    if (this.language === 'text')
+    if (this.language === 'text' && this.options.indentSize == null)
       extensions.push(indentUnit.of('    '));
     return extensions;
+  }
+
+  private indentExtensions(): Extension {
+    const size = this.options.indentSize;
+    if (size == null)
+      return EditorState.tabSize.of(4);
+    return [indentUnit.of(' '.repeat(size)), EditorState.tabSize.of(size)];
   }
 
   private buildExtensions(): Extension[] {
@@ -150,7 +159,6 @@ export class ShiroEditor {
         'current line': '当前行',
         line: '行',
       }),
-      EditorState.tabSize.of(4),
       keymap.of([
         ...closeBracketsKeymap,
         ...defaultKeymap,
@@ -161,6 +169,7 @@ export class ShiroEditor {
         indentWithTab,
       ]),
       this.languageCompartment.of(this.languageExtensions()),
+      this.indentCompartment.of(this.indentExtensions()),
       shiroHighlighting,
       shiroEditorTheme,
       EditorView.contentAttributes.of({
@@ -254,6 +263,20 @@ export class ShiroEditor {
     this.options.wrap = wrap;
     this.view.dispatch({
       effects: this.wrapCompartment.reconfigure(wrap ? EditorView.lineWrapping : []),
+    });
+    this.view.requestMeasure();
+  }
+
+  setIndent(size: number | null): void {
+    const normalized = size == null ? null : Math.max(1, Math.min(8, Math.round(size)));
+    if (this.options.indentSize === normalized)
+      return;
+    this.options.indentSize = normalized;
+    this.view.dispatch({
+      effects: [
+        this.languageCompartment.reconfigure(this.languageExtensions()),
+        this.indentCompartment.reconfigure(this.indentExtensions()),
+      ],
     });
     this.view.requestMeasure();
   }

@@ -18,6 +18,8 @@ import type {
 import './styles.css';
 
 type Theme = 'dark' | 'light';
+type EditorFontId = 'system' | 'cascadia' | 'jetbrains' | 'consolas' | 'courier';
+type ReadingFontId = 'system' | 'serif' | 'kai' | 'mono';
 type ToastKind = 'info' | 'success' | 'error';
 
 interface RecentEntry {
@@ -77,8 +79,24 @@ const RECENT_KEY = 'shiroview.recent';
 const THEME_KEY = 'shiroview.theme';
 const FONT_KEY = 'shiroview.fontSize';
 const OUTLINE_KEY = 'shiroview.outline';
+const EDITOR_FONT_KEY = 'shiroview.editorFont';
+const READING_FONT_KEY = 'shiroview.readingFont';
+const INDENT_KEY = 'shiroview.indentSize';
+const EDITOR_FONTS: Record<EditorFontId, { label: string; css: string }> = {
+  system: { label: '系统默认', css: '' },
+  cascadia: { label: 'Cascadia Code', css: '"Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace' },
+  jetbrains: { label: 'JetBrains Mono', css: '"JetBrains Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace' },
+  consolas: { label: 'Consolas', css: 'Consolas, "Cascadia Mono", "Microsoft YaHei UI", monospace' },
+  courier: { label: 'Courier New', css: '"Courier New", Consolas, "Microsoft YaHei UI", monospace' },
+};
+const READING_FONTS: Record<ReadingFontId, { label: string; css: string }> = {
+  system: { label: '系统默认', css: '' },
+  serif: { label: '衬线（宋体）', css: 'Georgia, "Times New Roman", "Songti SC", SimSun, serif' },
+  kai: { label: '楷体', css: 'KaiTi, STKaiti, "Kaiti SC", serif' },
+  mono: { label: '等宽', css: 'Consolas, "Cascadia Mono", "Courier New", "Microsoft YaHei UI", monospace' },
+};
 const WEB_ORIGIN = 'https://shiroview.local';
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.5.0';
 const HTML_PREVIEW_SHORTCUT = 'shiroview-html-preview-shortcut';
 const EPUB_FONT_KEY = 'shiroview.epub.fontSize';
 const EPUB_FONT_FAMILY_KEY = 'shiroview.epub.fontFamily';
@@ -468,6 +486,9 @@ function shellHtml(): string {
 class ShiroViewApp {
   private theme: Theme = 'dark';
   private fontSize = DEFAULT_FONT_SIZE;
+  private editorFont: EditorFontId = 'system';
+  private readingFont: ReadingFontId = 'system';
+  private indentSize: number | null = null;
   private outlineOpen = false;
   private tabs: Tab[] = [];
   private activeId: string | null = null;
@@ -514,6 +535,8 @@ class ShiroViewApp {
     this.bindGlobalEvents();
     this.applyTheme(this.theme, false);
     this.applyFontSize(false);
+    this.applyEditorFont(this.editorFont, false);
+    this.applyReadingFont(this.readingFont, false);
     this.renderWelcomeRecent();
     this.updateLayoutVisibility();
     this.refreshStatus();
@@ -562,6 +585,18 @@ class ShiroViewApp {
       const storedFont = Number(localStorage.getItem(FONT_KEY));
       if (Number.isFinite(storedFont) && storedFont >= 11 && storedFont <= 24)
         this.fontSize = Math.round(storedFont);
+      const storedEditorFont = localStorage.getItem(EDITOR_FONT_KEY);
+      if (storedEditorFont && storedEditorFont in EDITOR_FONTS)
+        this.editorFont = storedEditorFont as EditorFontId;
+      const storedReadingFont = localStorage.getItem(READING_FONT_KEY);
+      if (storedReadingFont && storedReadingFont in READING_FONTS)
+        this.readingFont = storedReadingFont as ReadingFontId;
+      const storedIndent = localStorage.getItem(INDENT_KEY);
+      if (storedIndent && storedIndent !== 'auto') {
+        const indent = Number(storedIndent);
+        if (Number.isInteger(indent) && indent >= 1 && indent <= 8)
+          this.indentSize = indent;
+      }
       this.outlineOpen = localStorage.getItem(OUTLINE_KEY) === '1';
       const storedRecent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]') as unknown;
       if (Array.isArray(storedRecent)) {
@@ -639,16 +674,74 @@ class ShiroViewApp {
       this.toast(`字号 ${this.fontSize} px`, 'info', 1200);
   }
 
-  private setFontSize(value: number): void {
+  private setFontSize(value: number, announce = true): void {
     const next = Math.max(11, Math.min(24, Math.round(value)));
     if (next === this.fontSize)
       return;
     this.fontSize = next;
-    this.applyFontSize(true);
+    this.applyFontSize(announce);
   }
 
   private adjustFontSize(delta: number): void {
     this.setFontSize(this.fontSize + delta);
+  }
+
+  private applyEditorFont(font: EditorFontId, persist = true): void {
+    this.editorFont = font;
+    const css = EDITOR_FONTS[font].css;
+    if (css)
+      document.documentElement.style.setProperty('--font-mono', css);
+    else
+      document.documentElement.style.removeProperty('--font-mono');
+    if (persist) {
+      try {
+        localStorage.setItem(EDITOR_FONT_KEY, font);
+      } catch {
+        // Persistence is optional.
+      }
+    }
+    for (const tab of this.tabs)
+      tab.editor?.measure();
+  }
+
+  private applyReadingFont(font: ReadingFontId, persist = true): void {
+    this.readingFont = font;
+    const css = READING_FONTS[font].css;
+    if (css)
+      document.documentElement.style.setProperty('--font-reading', css);
+    else
+      document.documentElement.style.removeProperty('--font-reading');
+    if (persist) {
+      try {
+        localStorage.setItem(READING_FONT_KEY, font);
+      } catch {
+        // Persistence is optional.
+      }
+    }
+    for (const tab of this.tabs)
+      tab.editor?.measure();
+  }
+
+  private setIndentSize(size: number | null, persist = true): void {
+    const normalized = size == null ? null : Math.max(1, Math.min(8, Math.round(size)));
+    this.indentSize = normalized;
+    if (persist) {
+      try {
+        localStorage.setItem(INDENT_KEY, normalized == null ? 'auto' : String(normalized));
+      } catch {
+        // Persistence is optional.
+      }
+    }
+    for (const tab of this.tabs)
+      tab.editor?.setIndent(normalized);
+  }
+
+  private resetPreferences(): void {
+    this.applyTheme('dark');
+    this.setFontSize(DEFAULT_FONT_SIZE, false);
+    this.applyEditorFont('system');
+    this.applyReadingFont('system');
+    this.setIndentSize(null);
   }
 
   private bindShellEvents(): void {
@@ -969,6 +1062,12 @@ class ShiroViewApp {
       this.setFontSize(DEFAULT_FONT_SIZE);
       return;
     }
+    if (key === ',' && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      this.closePopup(false);
+      void this.showPreferences();
+      return;
+    }
     if (event.key === 'Tab') {
       event.preventDefault();
       this.closePopup(false);
@@ -1214,6 +1313,7 @@ class ShiroViewApp {
       language,
       markdownRich: tab.markdownRich,
       wrap: tab.wrap,
+      indentSize: this.indentSize,
       resolveImage: (source, alt) => this.resolveImage(tab, source, alt),
       copyText: (text) => this.copyTextToClipboard(text),
       openExternal: (url) => postHost('openExternal', { url }),
@@ -2869,6 +2969,7 @@ class ShiroViewApp {
         { label: '重置字号', shortcut: 'Ctrl+0', action: () => this.setFontSize(DEFAULT_FONT_SIZE) },
         { separator: true },
         { label: this.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题', shortcut: 'Ctrl+Shift+T', action: () => this.toggleTheme() },
+        { label: '偏好设置…', shortcut: 'Ctrl+,', action: () => void this.showPreferences() },
       ];
     }
     return [
@@ -3186,6 +3287,130 @@ class ShiroViewApp {
     });
   }
 
+  private async showPreferences(): Promise<void> {
+    const makeSelect = (
+      setting: string,
+      value: string,
+      choices: Array<[string, string]>,
+    ): HTMLSelectElement => {
+      const select = el('select', 'settings-select');
+      select.dataset.setting = setting;
+      for (const [optionValue, label] of choices) {
+        const option = document.createElement('option');
+        option.value = optionValue;
+        option.textContent = label;
+        select.append(option);
+      }
+      select.value = value;
+      return select;
+    };
+    const makeRow = (label: string, hint: string, control: HTMLElement): HTMLElement => {
+      const row = el('label', 'settings-row');
+      const copy = el('span', 'settings-copy');
+      copy.append(el('span', 'settings-label', label), el('span', 'settings-hint', hint));
+      row.append(copy, control);
+      return row;
+    };
+    const makeSection = (title: string, rows: HTMLElement[]): HTMLElement => {
+      const section = el('section', 'settings-section');
+      section.append(el('h3', 'settings-heading', title));
+      section.append(...rows);
+      return section;
+    };
+    const fontChoices = (
+      definitions: Record<string, { label: string }>,
+    ): Array<[string, string]> => Object.entries(definitions).map(([id, definition]) => [id, definition.label]);
+
+    const body = el('div', 'settings');
+    const themeSelect = makeSelect('theme', this.theme, [['dark', '深色'], ['light', '浅色']]);
+    const editorFontSelect = makeSelect('editorFont', this.editorFont, fontChoices(EDITOR_FONTS));
+    const readingFontSelect = makeSelect('readingFont', this.readingFont, fontChoices(READING_FONTS));
+
+    const fontSizeInput = el('input', 'settings-range');
+    fontSizeInput.type = 'range';
+    fontSizeInput.min = '11';
+    fontSizeInput.max = '24';
+    fontSizeInput.step = '1';
+    fontSizeInput.value = String(this.fontSize);
+    fontSizeInput.dataset.setting = 'fontSize';
+    fontSizeInput.setAttribute('aria-label', '字号');
+    const fontSizeValue = el('span', 'settings-value', `${this.fontSize} px`);
+    const fontSizeControl = el('div', 'settings-range-wrap');
+    fontSizeControl.append(fontSizeInput, fontSizeValue);
+
+    const indentChoices: Array<[string, string]> = [['auto', '自动（按语言默认）']];
+    for (let size = 1; size <= 8; size++)
+      indentChoices.push([String(size), `${size} 空格`]);
+    const indentSelect = makeSelect(
+      'indentSize',
+      this.indentSize == null ? 'auto' : String(this.indentSize),
+      indentChoices,
+    );
+
+    const resetNote = el('span', 'settings-reset-note', '恢复主题、字体、字号与缩进；不会删除最近文件、书签和阅读进度。');
+    const resetButton = el('button', 'settings-reset', '恢复默认');
+    resetButton.type = 'button';
+    resetButton.dataset.setting = 'reset';
+
+    const syncControls = (): void => {
+      themeSelect.value = this.theme;
+      editorFontSelect.value = this.editorFont;
+      readingFontSelect.value = this.readingFont;
+      fontSizeInput.value = String(this.fontSize);
+      fontSizeValue.textContent = `${this.fontSize} px`;
+      indentSelect.value = this.indentSize == null ? 'auto' : String(this.indentSize);
+    };
+
+    themeSelect.addEventListener('change', () => this.applyTheme(themeSelect.value as Theme));
+    editorFontSelect.addEventListener('change', () => {
+      const next = editorFontSelect.value as EditorFontId;
+      if (next in EDITOR_FONTS)
+        this.applyEditorFont(next);
+    });
+    readingFontSelect.addEventListener('change', () => {
+      const next = readingFontSelect.value as ReadingFontId;
+      if (next in READING_FONTS)
+        this.applyReadingFont(next);
+    });
+    fontSizeInput.addEventListener('input', () => {
+      this.setFontSize(Number(fontSizeInput.value), false);
+      fontSizeValue.textContent = `${this.fontSize} px`;
+    });
+    indentSelect.addEventListener('change', () => {
+      this.setIndentSize(indentSelect.value === 'auto' ? null : Number(indentSelect.value));
+    });
+    resetButton.addEventListener('click', () => {
+      this.resetPreferences();
+      syncControls();
+      resetNote.textContent = '已恢复默认设置；不会删除最近文件、书签和阅读进度。';
+    });
+
+    body.append(
+      makeSection('外观', [
+        makeRow('主题', '应用界面与编辑器的明暗配色。', themeSelect),
+      ]),
+      makeSection('字体', [
+        makeRow('编辑器字体', '用于代码编辑器、Markdown 源码与代码块。', editorFontSelect),
+        makeRow('Markdown 字体', '用于 Markdown 实时预览正文；缺少字体时自动回退。', readingFontSelect),
+        makeRow('字号', '同时调整编辑器与 Markdown 预览，默认 14 px。', fontSizeControl),
+      ]),
+      makeSection('编辑', [
+        makeRow('缩进宽度', '“自动”保留各语言当前规则；手动选择会统一覆盖。', indentSelect),
+      ]),
+    );
+    const resetRow = el('div', 'settings-reset-row');
+    resetRow.append(resetButton, resetNote);
+    body.append(resetRow);
+
+    await this.showModal({
+      title: '偏好设置',
+      body,
+      buttons: [{ id: 'done', label: '完成', kind: 'primary' }],
+      initialFocus: 'done',
+      wide: true,
+    });
+  }
+
   private async showShortcuts(): Promise<void> {
     const sections: { title: string; rows: [string, string[]][] }[] = [
       {
@@ -3216,6 +3441,7 @@ class ShiroViewApp {
           ['自动换行', ['Alt', 'Z']],
           ['显示大纲', ['Ctrl', 'Shift', 'O']],
           ['切换主题', ['Ctrl', 'Shift', 'T']],
+          ['偏好设置', ['Ctrl', ',']],
           ['字号', ['Ctrl', '+ / - / 0']],
           ['快捷键一览', ['F1']],
         ],

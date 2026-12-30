@@ -1,10 +1,10 @@
 ; ShiroView Windows 安装包（Inno Setup 7）
 ; 构建： build.ps1 -Configuration Release -Installer
-; 输出： out\installer\ShiroView-0.4.0-Setup.exe
+; 输出： out\installer\ShiroView-0.5.0-Setup.exe
 
 #define MyAppName "ShiroView"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.4.0"
+  #define MyAppVersion "0.5.0"
 #endif
 #define MyAppPublisher "Shiro_Wei"
 

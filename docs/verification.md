@@ -1,7 +1,7 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30 至 2026-12-31
-验证对象：ShiroView 0.4.0（历轮为 0.1.0 至 0.3.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons`、第八轮 `feat/html-preview` 与第九轮 `feat/reader-shell-icons`
+验证对象：ShiroView 0.5.0（历轮为 0.1.0 至 0.4.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons`、第八轮 `feat/html-preview`、第九轮 `feat/reader-shell-icons` 与第十轮 `feat/preferences-settings`
 
 > 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）、第五轮（图片预览滚轮缩放）与第六轮（图片拖拽平移与格式适配）的记录见文末。
 >
@@ -12,6 +12,8 @@
 > 第一轮“PDF / 二进制降级”中的 PDF 项仅代表 0.1.0；0.2.0 起 PDF 与 EPUB 由内置只读阅读器打开，见第七轮。
 >
 > 第九轮（0.4.0）为 EPUB 阅读器新增字体族/字号、背景主题、书签、阅读进度与键盘/侧边翻页，并为 Windows 资源管理器接入 IconHandler 按格式图标；102 个注册扩展名保持不变。
+>
+> 第十轮（0.5.0）新增统一“偏好设置”对话框：主题、编辑器/Markdown 字体、字号、缩进宽度与恢复默认；默认主题、字体、字号和文本/语言缩进行为保持不变。
 
 ## 环境
 
@@ -429,3 +431,35 @@ warm user-data: cdp=486ms editorReady=879ms
 - 截图：`verification/epub-reader-round9/reader-dark-bookmarked.png`、`verification/round9/version-0.4.0.png`
 - 测试与探针：`verification/scripts/test-epub-reader-round9.mjs`、`test-shell-icons-round9.ps1`、`test-version-round9.mjs`、`check-release-static-round9.mjs`、`inno-brace-test.iss`
 - 归因记录：`verification/errors/2026-12-31-epub-reader-ts-hidden-toggle.md`、`2026-12-31-epub-reader-round9-test.md`、`2026-12-31-epub-theme-hook-ts.md`、`2026-12-31-iconhandler-build.md`、`2026-12-31-shell-icon-test-ipp.md`
+
+## 第十轮验证：偏好设置与恢复默认（2026-12-31）
+
+用户要求主题、字体、缩进量、字体大小等都能自行配置，并提供“恢复默认”按钮，同时保留当前的默认外观。被测分支：`feat/preferences-settings`。
+
+### 实现摘要
+
+- 新入口：`查看 → 偏好设置…` 以及 `Ctrl+,`，打开与现有界面风格一致的模态设置面板；设置即时生效并自动持久化。
+- 可配置项：主题（深色/浅色）、编辑器字体（系统默认/Cascadia Code/JetBrains Mono/Consolas/Courier New）、Markdown 字体（系统默认/衬线/楷体/等宽）、字号（11–24 px）、缩进宽度（自动或 1–8 空格）。
+- 默认值保持现有外观：主题仍为深色，编辑器与 Markdown 均为系统字体，字号 14 px，缩进为“自动”（保留文本 4 空格、其他语言按自身默认的现状）；初始加载不写入字体内联覆盖。
+- 字体通过 `--font-mono` / `--font-reading` CSS 变量即时应用；字号沿用已有 `--editor-font-size` / `--md-font-size`；缩进通过新的 CodeMirror Compartment（`indentUnit` + `tabSize`）即时重配所有已打开编辑器，Tab 键按所选缩进宽度生效。
+- 持久化键：`shiroview.theme`、`shiroview.fontSize`、`shiroview.editorFont`、`shiroview.readingFont`、`shiroview.indentSize`。
+- “恢复默认”将五个设置项恢复至出厂默认（深色/系统字体/14 px/自动缩进），保持对话框打开且更新控件与样式；不删除最近文件、书签、阅读进度或 EPUB 阅读器偏好。
+- 版本统一为 `0.5.0`，README、开发文档、图标规范版本、第三方声明与验证记录同步。
+
+### 验证结果
+
+- `pnpm run typecheck` 通过；完整执行 `.\build.ps1 -Configuration Release -Installer` 通过；最终单文件前端 2,015.09 kB（gzip 903.70 kB）；生成 `out\installer\ShiroView-0.5.0-Setup.exe`（约 9.8 MB）。
+- 偏好设置真实 WebView2 测试 **27/27**，退出码 0。覆盖：从“查看”菜单打开、默认五项值、默认无字体内联覆盖、主题即时切换、编辑器字体与 Markdown 字体透明生效、字号滑杆、缩进 2、五键持久化、重启恢复、`Ctrl+,` 打开、恢复默认（对话框保持打开、控件/样式/localStorage 全部还原、提示文字更新）、重置后再次重启仍为默认、自动缩进（文本 4 空格）、显式 2/4 空格对实际 Tab 输入的效果、全程无意外 page/console 错误。日志：`verification/round10/preferences.log`；截图：`verification/preferences-round10/preferences-defaults.png`、`preferences-light-changed.png`、`preferences-reset.png`。
+- 选择默认字体时使用主题自带的系统字体栈；编辑器字体改变后代码编辑器实际计算字体同步，Markdown 字体改变后实时预览正文实际计算字体同步；字号 18 时编辑器 18px、Markdown 预览 20px。
+- 缩进行为在真实编辑器中验证：自动时文本文件为 4 空格（保持现状），显式 2/4 空格时 Tab 分别产生 2/4 空格。
+- 版本检查：`ShiroView 0.5.0`，无页面错误。日志：`verification/round10/version.log`；截图：`verification/round10/version-0.5.0.png`。
+- 静态检查全部通过：版本点统一为 `0.5.0`、五项偏好控件/存储/恢复默认/菜单与快捷键、编辑器缩进运行期重配、偏好样式、README/开发/验证文档同步；并继续覆盖 102 扩展名、33 个 `.ico`、IconHandler 映射与注册、无 Playwright 项目依赖等既有约束。日志：`verification/round10/static.log`。
+- 复跑回归：EPUB 阅读器 **64/64**；资源管理器 Shell 图标集成 **3/3**；均通过，详见 `verification/round10/epub.log` 与 `verification/round10/shell.log`。
+- 尚未执行：管理员 UAC 的真实安装/升级/卸载及安装后的资源管理器视觉确认（当前非提升会话无法批准 UAC）；前几轮完整 179 条回归未全部重跑。
+
+### 证据
+
+- 日志：`verification/round10/build.log`、`typecheck.log`、`static.log`、`preferences.log`、`version.log`、`epub.log`、`shell.log`
+- 截图：`verification/preferences-round10/preferences-defaults.png`、`preferences-light-changed.png`、`preferences-reset.png`、`verification/round10/version-0.5.0.png`
+- 测试脚本：`verification/scripts/test-preferences-round10.mjs`、`test-version-round10.mjs`、`check-release-static-round10.mjs`
+- 归因记录：`verification/errors/2026-12-31-preferences-static-check.md`

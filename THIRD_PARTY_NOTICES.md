@@ -89,7 +89,7 @@ epub.js 的 BSD-2-Clause 许可原文见 [third_party/epubjs/LICENSE.txt](third_
 
 ## Inno Setup（安装包）
 
-- 安装包 `ShiroView-0.4.0-Setup.exe` 使用 Inno Setup 7.1.1 构建，安装程序包含 Inno Setup 的安装引擎。
+- 安装包 `ShiroView-0.5.0-Setup.exe` 使用 Inno Setup 7.1.1 构建，安装程序包含 Inno Setup 的安装引擎。
 - Copyright (C) 1997-2026 Jordan Russell；Portions Copyright (C) 2000-2026 Martijn Laan。保留所有权利。
 - 许可全文见 [third_party/inno/LICENSE.txt](third_party/inno/LICENSE.txt)；项目地址：<https://jrsoftware.org/isinfo.php>。
 

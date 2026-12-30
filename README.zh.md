@@ -29,6 +29,7 @@
 - **代码块与表格** — 围栏代码块显示为带语法高亮的卡片，可选中文本、一键复制或切回源码编辑；表格支持表头、列对齐与单元格行内格式。
 - **HTML README** — 安全渲染 README 常用的原始 HTML，包括居中容器、行内标签和 `<img>`；支持相对路径图片与 `width`/`height` 属性。
 - **HTML 预览** — 打开 `.html`、`.htm`、`.xhtml` 时默认显示网页预览；使用 `Ctrl+Shift+M` 或状态栏在“预览”和“源码”之间切换。预览从文件所在目录加载相对路径的 CSS、脚本、图片和字体，未保存的源码修改在切换时立即重新渲染。
+- **偏好设置** — 在“查看 → 偏好设置…”或按 `Ctrl+,` 打开统一设置：可配置浅色/深色主题、编辑器字体、Markdown 字体、字号（11–24 px）和缩进宽度（自动或 1–8 空格）。修改即时生效并自动保存；“恢复默认”一键还原主题、字体、字号与缩进，不会删除最近文件、书签或阅读进度。
 - **通用代码编辑** — 支持 Markdown、JSON、YAML、TOML、JavaScript/TypeScript、Python、Rust、C/C++、C#、Java、Kotlin、Scala、Dart、Go、Ruby、Swift、Lua、Perl、R、Shell、PowerShell、SQL、Diff、Dockerfile、HTML、CSS、XML 等语言的语法高亮、行号、折叠、自动缩进、括号匹配和查找替换。
 - **编码与保存保真** — 自动识别 UTF-8、UTF-16 LE/BE、GB18030，保留 BOM 与换行符，并通过原子替换写入。
 - **图片预览** — 支持 PNG、JPEG（含 JFIF/JPE/PJPEG/PJP）、WebP、GIF、BMP、ICO、AVIF、APNG 与 SVG，提供适应窗口、1:1、工具栏缩放、以指针为锚点的鼠标滚轮缩放（10%–800%），放大后可按住拖动平移；其他二进制格式仍通过现有提示处理。
