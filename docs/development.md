@@ -1,0 +1,109 @@
+# ShiroView 开发与构建说明
+
+[README](../README.md) 只保留产品概览，本文记录构建、安装包、架构、快捷键和已知边界。验证过程与结果见 [verification.md](verification.md)。
+
+## 环境要求
+
+- Windows 10 / 11 x64
+- Microsoft Edge WebView2 Runtime（Windows 10/11 通常已内置）
+- Visual Studio 2026（项目使用 `PlatformToolset v145`、Windows SDK `10.0.26100.0`）
+  - 使用 Visual Studio 2022 时，在 [ShiroView.vcxproj](../src/ShiroView.vcxproj) 中把平台工具集改为 `v143`，并选择本机已安装的 Windows SDK
+  - 需要“使用 C++ 的桌面开发”工作负载
+- Node.js 20+ 与 pnpm（重新构建前端时需要）
+- Inno Setup 7（构建安装包时需要；已测试 7.1.1）
+- Git Bash 或 PowerShell 均可运行构建脚本
+
+## 构建
+
+只构建应用：
+
+```powershell
+.\build.ps1 -Configuration Release
+```
+
+同时构建 Windows 安装包：
+
+```powershell
+.\build.ps1 -Configuration Release -Installer
+```
+
+脚本依次完成：
+
+1. 检查 `packages/Microsoft.Web.WebView2.1.0.4402.50/`，缺失时从 NuGet 下载 WebView2 SDK；
+2. 运行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，生成 `src/web/dist/index.html`；
+3. 调用 MSBuild 构建 `src/ShiroView.vcxproj`，把前端和图标嵌入资源；
+4. 输出 `out\x64\Release\ShiroView.exe`；
+5. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.1.0-Setup.exe`。
+
+可选参数：
+
+- `-Configuration Debug`
+- `-SkipWeb`：复用已有的 `src/web/dist/index.html`
+- `-SkipBootstrap`：禁止自动下载 WebView2 SDK
+- `-Installer`：同时生成 Windows 安装包（仅 Release）
+- `-IsccPath <path>`：指定 Inno Setup 的 `ISCC.exe`
+
+重新生成应用图标（需要 `docs/icon-source.png`）：
+
+```powershell
+cd src\web
+pnpm run icon
+```
+
+## 安装与 Windows 集成
+
+- 安装包按当前用户安装到 `%LOCALAPPDATA%\Programs\ShiroView`，无需管理员权限；生成开始菜单快捷方式，可选生成桌面快捷方式。
+- 安装时可选择把 ShiroView 加入“打开方式”和默认应用列表，以及添加文件右键菜单“用 ShiroView 打开”；Windows 11 的该右键项位于“显示更多选项”。
+- 安装器不会静默修改默认程序。完成页可打开 Windows“默认应用”设置；应用内“帮助 → 默认应用设置…”和开始菜单“ShiroView 默认应用设置”也会打开同一设置入口，默认文件类型需在设置中确认。
+- 卸载可从 Windows 设置或运行安装目录中的 `unins000.exe`；用户设置位于 `%LOCALAPPDATA%\ShiroView`，卸载时默认保留。
+- 安装包当前未签名，Windows SmartScreen 可能显示“未知发布者”。
+
+## 运行与调试
+
+```powershell
+.\out\x64\Release\ShiroView.exe
+.\out\x64\Release\ShiroView.exe .\samples\README.md .\samples\config.json
+```
+
+设置环境变量 `SHIROVIEW_DEBUG_PORT=9333` 后，WebView2 会开启本地 CDP 端口，便于自动化验证。应用也支持 `--open-default-apps` 启动参数，直接打开 Windows 默认应用设置。
+
+## 架构
+
+- **原生层**：C++20 / Win32 / WebView2 SDK。负责窗口、标题栏、系统对话框、文件读取、编码探测与转换、原子保存，以及通过 `WebResourceRequested` 提供内嵌前端与 Markdown 相对路径图片。
+- **前端**：TypeScript + Vite + CodeMirror 6。每个标签页持有独立 `EditorView`；前端打包为单个内嵌 HTML 文件，直接复用系统的 WebView2 运行时。
+- **Markdown 双模式**：实时预览和源码模式编辑同一个 CodeMirror 文档。行内元素由 `ViewPlugin` 装饰；顶层代码块与表格由 `StateField` 渲染为 block widget；切换模式只重配 compartment，不重建文档，因此光标和撤销历史保留。
+- **保存保真**：保存直接取当前文档文本写回，不做 Markdown → HTML → Markdown 的往返转换。代码卡片、表格和原始 HTML 是显示层，不修改源文本。
+- **原始 HTML**：单行 `HTMLBlock` 经 allowlist 清洗后渲染为 DOM；`<div align="...">` 容器通过全文档扫描为内部行应用居中对齐；行内 `HTMLTag` 隐藏并应用对应样式。`<script>`、`<style>`、`<iframe>`、表单控件、`on*` 事件属性和 `style` 会被移除。
+- **图片**：Markdown 图片和 HTML `<img>` 共用相对路径、远程 URL 与本地 `/doc/` 解析；支持 HTML `width`/`height`，加载失败显示 `alt` 回退。
+- **编码与保存**：读取时检测 BOM、UTF-8、UTF-16 和 ANSI/GB18030 回退；保存时按标签的编码、BOM 和换行设置重新编码，使用同目录临时文件、`FlushFileBuffers` 和 `MoveFileExW(REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`。
+
+## 常用快捷键
+
+| 操作 | 快捷键 |
+| --- | --- |
+| 新建 Markdown / 新建纯文本 | `Ctrl+N` / `Ctrl+Alt+N` |
+| 打开文件 | `Ctrl+O` |
+| 保存 / 另存为 | `Ctrl+S` / `Ctrl+Shift+S` |
+| 关闭标签页 | `Ctrl+W` |
+| 切换标签页 | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| 撤销 / 重做 | `Ctrl+Z` / `Ctrl+Y` |
+| 查找 / 替换 | `Ctrl+F` / `Ctrl+H` |
+| 实时预览 / 源码模式 | `Ctrl+Shift+M` |
+| 自动换行 | `Alt+Z` |
+| 显示 / 隐藏大纲 | `Ctrl+Shift+O` |
+| 切换主题 | `Ctrl+Shift+T` |
+| 字号增大 / 减小 / 重置 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| 快捷键一览 | `F1` |
+
+## 已知边界
+
+- PDF 预览尚未实现，目前提供提示并使用系统默认程序打开；CSV、Office 和音视频尚未支持。
+- Markdown 代码块和表格的卡片渲染只处理顶层块，嵌套在引用或列表中的块回退为源码样式；表格暂不支持直接编辑单元格。
+- 原始 HTML 的块级渲染只处理单行块；跨多行、无空行分隔的 HTML 块仍显示源码。复杂 HTML 块标签会被展开为子内容，HTML `<a>` 只显示文本与 `title`，不触发导航。
+- Markdown 徽章等行内图片按源文件行显示，不会自动合并成 GitHub 风格的单行。
+- 块级预扫描上限为 4 MB 文档；超过后代码块/表格回退为源码样式，仍可编辑。
+- 文本文件上限 32 MB，图片文件上限 64 MB。
+- 没有外部文件变更监控、拖放打开或多窗口；目前为单窗口多标签。
+- 应用自身不含遥测，也不会上传文件内容；Markdown 中的 `http(s)` 远程图片会按 WebView2 默认行为加载。
+
+验证记录和已知问题的证据见 [verification.md](verification.md)；第三方许可见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
