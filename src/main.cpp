@@ -783,7 +783,13 @@ private:
         std::string mime;
         const std::string extension = shiro::ExtensionOf(relativePath);
         const bool image = shiro::ImageMimeForExtension(extension, mime);
-        if (!image && !shiro::BookMimeForExtension(extension, mime))
+        bool book = false;
+        bool webAsset = false;
+        if (!image)
+            book = shiro::BookMimeForExtension(extension, mime);
+        if (!image && !book)
+            webAsset = shiro::WebAssetMimeForExtension(extension, mime);
+        if (!image && !book && !webAsset)
         {
             Serve(args, nullptr, 0, 404, L"Not Found", L"Content-Type: text/plain; charset=utf-8\r\n");
             return;
@@ -792,7 +798,7 @@ private:
         std::vector<uint8_t> bytes;
         std::string error;
         std::string code;
-        const uint64_t limit = image ? shiro::kMaxImageBytes : shiro::kMaxDocumentBytes;
+        const uint64_t limit = book ? shiro::kMaxDocumentBytes : shiro::kMaxImageBytes;
         if (!shiro::ReadBinaryFile(file, limit, bytes, error, code))
         {
             Serve(args, nullptr, 0, 404, L"Not Found", L"Content-Type: text/plain; charset=utf-8\r\n");
@@ -802,6 +808,8 @@ private:
             L"\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\n";
         if (!image)
             headers += L"Content-Disposition: inline\r\n";
+        if (mime.rfind("font/", 0) == 0 || mime == "application/vnd.ms-fontobject")
+            headers += L"Access-Control-Allow-Origin: *\r\n";
         Serve(args, bytes.data(), bytes.size(), 200, L"OK", headers.c_str());
     }
 

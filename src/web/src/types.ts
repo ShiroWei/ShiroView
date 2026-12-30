@@ -80,6 +80,7 @@ export interface Tab {
   kind: 'markdown' | 'text' | 'image' | 'pdf' | 'epub';
   language: LanguageId;
   markdownRich: boolean;
+  htmlPreview?: boolean;
   wrap: boolean;
   encoding: EncodingId;
   bom: boolean;

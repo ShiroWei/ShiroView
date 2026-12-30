@@ -1,6 +1,6 @@
 # 文件类型图标规范
 
-状态：已接入应用内文件图标（ShiroView 0.2.0）。Windows 资源管理器仍共用 `ShiroView.exe` 程序图标，按类型区分资源管理器图标尚未接入。
+状态：已接入应用内文件图标（ShiroView 0.3.0）。Windows 资源管理器仍共用 `ShiroView.exe` 程序图标，按类型区分资源管理器图标尚未接入。
 
 ## 1. 当前实现
 
@@ -87,4 +87,4 @@
 
 - Windows 资源管理器当前仍只为所有扩展名注册一个 ProgID `ShiroView.Document`，其 `DefaultIcon` 指向 `ShiroView.exe,0`；102 个关联扩展名共享该图标。
 - 若以后也要在资源管理器中按类型显示图标，需要为每个 iconId 生成多尺寸 `.ico`，拆分为按图标分组的 ProgID，并同步扩展名映射；这是独立于本轮应用内图标的改动。
-- 图标、应用、安装包与 manifest 版本已统一为 `0.2.0`。
+- 图标、应用、安装包与 manifest 版本已统一为 `0.3.0`。

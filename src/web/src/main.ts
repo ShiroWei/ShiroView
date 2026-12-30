@@ -78,7 +78,34 @@ const THEME_KEY = 'shiroview.theme';
 const FONT_KEY = 'shiroview.fontSize';
 const OUTLINE_KEY = 'shiroview.outline';
 const WEB_ORIGIN = 'https://shiroview.local';
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.3.0';
+const HTML_PREVIEW_SHORTCUT = 'shiroview-html-preview-shortcut';
+const HTML_PREVIEW_BRIDGE = `<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+    if (!anchor) return;
+    var href = anchor.getAttribute('href') || '';
+    if (href.charAt(0) !== '#') return;
+    event.preventDefault();
+    var id = href.slice(1);
+    try { id = decodeURIComponent(id); } catch (error) {}
+    var element = id ? (document.getElementById(id) || document.getElementsByName(id)[0]) : null;
+    if (element && element.scrollIntoView) element.scrollIntoView();
+    else if (!id && window.scrollTo) window.scrollTo(0, 0);
+    try {
+      if (window.history && window.history.replaceState)
+        window.history.replaceState(null, '', href);
+    } catch (error) {}
+  }, true);
+  document.addEventListener('keydown', function (event) {
+    if (event.ctrlKey && event.shiftKey && (event.key === 'M' || event.key === 'm')) {
+      event.preventDefault();
+      window.parent.postMessage({ type: '${HTML_PREVIEW_SHORTCUT}' }, '*');
+    }
+  }, true);
+})();
+</script>`;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -620,6 +647,18 @@ class ShiroViewApp {
       this.closePopup(false);
     }, true);
 
+    window.addEventListener('message', (event) => {
+      const data = event.data as { type?: unknown } | null;
+      if (!data || data.type !== HTML_PREVIEW_SHORTCUT)
+        return;
+      const tab = this.activeTab();
+      if (!tab || tab.language !== 'html' || !tab.htmlPreview)
+        return;
+      const frame = tab.pane.querySelector<HTMLIFrameElement>('.html-preview-frame');
+      if (frame?.contentWindow === event.source)
+        this.setHtmlPreviewMode(tab, false);
+    });
+
     window.addEventListener('resize', () => {
       this.closePopup(false);
     });
@@ -752,7 +791,7 @@ class ShiroViewApp {
     if (key === 'm' && event.shiftKey) {
       event.preventDefault();
       this.closePopup(false);
-      this.toggleMarkdownMode();
+      this.togglePreviewMode();
       return;
     }
     if (key === 'o' && event.shiftKey) {
@@ -808,8 +847,13 @@ class ShiroViewApp {
 
   private focusActiveEditor(): void {
     const tab = this.activeTab();
-    if (tab?.editor && !this.modalOpen)
-      tab.editor.focus();
+    if (!tab || this.modalOpen)
+      return;
+    if (tab.language === 'html' && tab.htmlPreview) {
+      tab.pane.querySelector<HTMLIFrameElement>('.html-preview-frame')?.focus();
+      return;
+    }
+    tab.editor?.focus();
   }
 
   private focusActiveEditorIfIdle(): void {
@@ -1003,6 +1047,7 @@ class ShiroViewApp {
       kind: language === 'markdown' ? 'markdown' : 'text',
       language,
       markdownRich: language === 'markdown',
+      htmlPreview: false,
       wrap: defaultWrap(language),
       encoding: file.encoding ?? 'utf-8',
       bom: file.bom ?? false,
@@ -1032,6 +1077,8 @@ class ShiroViewApp {
     tab.savedDoc = tab.editor.view.state.doc;
     tab.savedMeta = metaKey(tab);
     this.updateStats(tab);
+    if (language === 'html')
+      this.setHtmlPreviewMode(tab, true, false);
 
     pane.addEventListener('contextmenu', (event) => {
       const target = event.target;
@@ -1637,8 +1684,8 @@ class ShiroViewApp {
     this.renderTitlebarDoc();
     if (focus && tab.editor) {
       requestAnimationFrame(() => {
-        if (this.activeId === tab.id)
-          tab.editor?.focus();
+        if (this.activeId === tab.id && !this.modalOpen)
+          this.focusActiveEditor();
       });
     }
     this.closePopup(false);
@@ -1879,6 +1926,8 @@ class ShiroViewApp {
         tab.dirToken = result.dirToken;
       if (!pathChanged && result.path !== targetPath)
         tab.path = result.path;
+      if (pathChanged && tab.language === 'html' && tab.htmlPreview)
+        this.renderHtmlPreview(tab);
       tab.savedDoc = docAtSave;
       tab.savedMeta = metaAtSave;
       tab.encodingLabel = result.encodingLabel ?? encodingLabel(encodingAtSave, bomAtSave);
@@ -1927,6 +1976,11 @@ class ShiroViewApp {
       return;
     tab.language = language;
     tab.kind = language === 'markdown' ? 'markdown' : 'text';
+    tab.htmlPreview = false;
+    tab.pane.querySelector<HTMLIFrameElement>('.html-preview-frame')?.remove();
+    const editorHost = tab.pane.querySelector<HTMLElement>('.editor-host');
+    if (editorHost)
+      editorHost.hidden = false;
     if (tab.editor) {
       tab.editor.setLanguage(language);
       if (language === 'markdown') {
@@ -1934,6 +1988,8 @@ class ShiroViewApp {
         tab.editor.setMarkdownRich(true);
       } else {
         tab.markdownRich = false;
+        if (language === 'html')
+          this.setHtmlPreviewMode(tab, true, false);
       }
     }
   }
@@ -1950,13 +2006,90 @@ class ShiroViewApp {
     tab.editor.focus();
   }
 
-  private toggleMarkdownMode(): void {
+  private htmlPreviewHref(tab: Tab): string | null {
+    if (!tab.dirToken)
+      return null;
+    return `${WEB_ORIGIN}/doc/${encodeURIComponent(tab.dirToken)}/${encodeURIComponent(tab.name)}`;
+  }
+
+  private buildHtmlPreviewDocument(tab: Tab, source: string): string {
+    let html = source;
+    const baseHref = this.htmlPreviewHref(tab);
+    if (baseHref && !/<base\b/i.test(html)) {
+      const href = baseHref.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      const baseTag = `<base href="${href}">`;
+      const head = /<head\b[^>]*>/i.exec(html);
+      const root = /<html\b[^>]*>/i.exec(html);
+      if (head) {
+        const at = head.index + head[0].length;
+        html = `${html.slice(0, at)}${baseTag}${html.slice(at)}`;
+      } else if (root) {
+        const at = root.index + root[0].length;
+        html = `${html.slice(0, at)}<head>${baseTag}</head>${html.slice(at)}`;
+      } else {
+        let at = 0;
+        const declaration = /^\s*<\?xml[^>]*\?>/i.exec(html);
+        if (declaration)
+          at = declaration[0].length;
+        const doctype = /^\s*<!doctype[^>]*>/i.exec(html.slice(at));
+        if (doctype)
+          at += doctype[0].length;
+        html = at > 0
+          ? `${html.slice(0, at)}<head>${baseTag}</head>${html.slice(at)}`
+          : `<head>${baseTag}</head>${html}`;
+      }
+    }
+    return html + HTML_PREVIEW_BRIDGE;
+  }
+
+  private renderHtmlPreview(tab: Tab): void {
+    if (!tab.editor)
+      return;
+    let frame = tab.pane.querySelector<HTMLIFrameElement>('.html-preview-frame');
+    if (!frame) {
+      frame = document.createElement('iframe');
+      frame.className = 'html-preview-frame';
+      frame.title = `${tab.name} 预览`;
+      frame.setAttribute('sandbox', 'allow-scripts');
+      tab.pane.append(frame);
+    }
+    frame.srcdoc = this.buildHtmlPreviewDocument(tab, tab.editor.view.state.doc.toString());
+  }
+
+  private setHtmlPreviewMode(tab: Tab, preview: boolean, focus = true): void {
+    if (!tab.editor || tab.language !== 'html' || Boolean(tab.htmlPreview) === preview)
+      return;
+    const editorHost = tab.pane.querySelector<HTMLElement>('.editor-host');
+    tab.htmlPreview = preview;
+    if (preview) {
+      if (editorHost)
+        editorHost.hidden = true;
+      this.renderHtmlPreview(tab);
+    } else {
+      tab.pane.querySelector<HTMLIFrameElement>('.html-preview-frame')?.remove();
+      if (editorHost)
+        editorHost.hidden = false;
+    }
+    if (tab.id === this.activeId)
+      this.refreshStatus();
+    if (focus) {
+      if (preview)
+        tab.pane.querySelector<HTMLIFrameElement>('.html-preview-frame')?.focus();
+      else
+        tab.editor.focus();
+    }
+  }
+
+  private togglePreviewMode(): void {
     const tab = this.activeTab();
-    if (!tab?.editor || tab.language !== 'markdown') {
-      this.toast('当前文件不是 Markdown 文档。', 'info', 1800);
+    if (!tab?.editor || (tab.language !== 'markdown' && tab.language !== 'html')) {
+      this.toast('当前文件没有可切换的预览模式。', 'info', 1800);
       return;
     }
-    this.setMarkdownMode(tab, !tab.markdownRich);
+    if (tab.language === 'markdown')
+      this.setMarkdownMode(tab, !tab.markdownRich);
+    else
+      this.setHtmlPreviewMode(tab, !tab.htmlPreview);
   }
 
   private toggleWrap(): void {
@@ -1966,7 +2099,7 @@ class ShiroViewApp {
     tab.wrap = !tab.wrap;
     tab.editor.setWrap(tab.wrap);
     this.refreshStatus();
-    tab.editor.focus();
+    this.focusActiveEditor();
   }
 
   private toggleOutline(): void {
@@ -2082,7 +2215,7 @@ class ShiroViewApp {
       return;
     }
 
-    if (tab.language === 'markdown')
+    if (tab.language === 'markdown' || tab.language === 'html')
       this.statusLeft.append(this.buildModeSwitch(tab));
 
     if (tab.editor) {
@@ -2141,6 +2274,19 @@ class ShiroViewApp {
   private buildModeSwitch(tab: Tab): HTMLElement {
     const group = el('div', 'mode-switch');
     group.setAttribute('role', 'group');
+    if (tab.language === 'html') {
+      group.title = 'HTML 预览模式 (Ctrl+Shift+M)';
+      const preview = el('button', `mode-button${tab.htmlPreview ? ' is-active' : ''}`, '预览');
+      preview.type = 'button';
+      preview.setAttribute('aria-pressed', String(Boolean(tab.htmlPreview)));
+      preview.addEventListener('click', () => this.setHtmlPreviewMode(tab, true));
+      const source = el('button', `mode-button${tab.htmlPreview ? '' : ' is-active'}`, '源码');
+      source.type = 'button';
+      source.setAttribute('aria-pressed', String(!tab.htmlPreview));
+      source.addEventListener('click', () => this.setHtmlPreviewMode(tab, false));
+      group.append(preview, source);
+      return group;
+    }
     group.title = 'Markdown 编辑模式 (Ctrl+Shift+M)';
     const rich = el('button', `mode-button${tab.markdownRich ? ' is-active' : ''}`, '实时预览');
     rich.type = 'button';
@@ -2264,12 +2410,17 @@ class ShiroViewApp {
     }
     if (name === 'view') {
       const markdown = tab?.language === 'markdown';
+      const html = tab?.language === 'html';
+      const previewMode = markdown || html;
+      const previewLabel = markdown
+        ? (tab.markdownRich ? '切换到源码模式' : '切换到实时预览')
+        : (html ? (tab.htmlPreview ? '切换到源码模式' : '切换到预览') : '预览 / 源码模式');
       return [
         {
-          label: markdown ? (tab.markdownRich ? '切换到源码模式' : '切换到实时预览') : 'Markdown 双模式',
+          label: previewLabel,
           shortcut: 'Ctrl+Shift+M',
-          disabled: !markdown,
-          action: () => this.toggleMarkdownMode(),
+          disabled: !previewMode,
+          action: () => this.togglePreviewMode(),
         },
         { label: '自动换行', shortcut: 'Alt+Z', checked: tab?.wrap ?? false, disabled: !editor, action: () => this.toggleWrap() },
         { label: '显示大纲', shortcut: 'Ctrl+Shift+O', checked: this.outlineOpen, disabled: !markdown, action: () => this.toggleOutline() },
@@ -2620,9 +2771,9 @@ class ShiroViewApp {
         ],
       },
       {
-        title: 'Markdown 与视图',
+        title: 'Markdown、HTML 与视图',
         rows: [
-          ['实时预览 / 源码', ['Ctrl', 'Shift', 'M']],
+          ['预览 / 源码（Markdown、HTML）', ['Ctrl', 'Shift', 'M']],
           ['自动换行', ['Alt', 'Z']],
           ['显示大纲', ['Ctrl', 'Shift', 'O']],
           ['切换主题', ['Ctrl', 'Shift', 'T']],

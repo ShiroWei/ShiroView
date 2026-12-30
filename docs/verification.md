@@ -1,7 +1,7 @@
 # ShiroView 验证记录
 
-验证日期：2026-12-30
-验证对象：ShiroView 0.2.0（历轮为 0.1.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats` 与第七轮 `feat/file-type-icons`
+验证日期：2026-12-30 至 2026-12-31
+验证对象：ShiroView 0.3.0（历轮为 0.1.0 至 0.2.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons` 与第八轮 `feat/html-preview`
 
 > 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）、第五轮（图片预览滚轮缩放）与第六轮（图片拖拽平移与格式适配）的记录见文末。
 >
@@ -364,3 +364,34 @@ warm user-data: cdp=486ms editorReady=879ms
 - 日志与截图：`verification/file-icons-round7/final-icons.log`、`final-version.log`、`final-pdf-epub.log`、`final-viewer-paths.log`、`final-static.log`、`final-installer-build.log`、`tab-icons.png`、`version-0.2.0.png`、`epub-viewer.png`、`pdf-viewer.png`
 - 测试脚本：`verification/scripts/test-file-icons.mjs`、`test-pdf-epub.mjs`、`test-viewer-paths.mjs`、`test-version-round7.mjs`、`check-release-static-round7.mjs`
 - 错误归因：`verification/errors/2026-12-31-pnpm-ignored-builds.md`、`2026-12-31-static-filter-comparison.md`
+
+## 第八轮验证：HTML 预览与源码双模式（2026-12-31）
+
+用户要求 HTML 能像 Markdown 一样在源码与网页预览之间切换，避免反复在编辑器和浏览器之间来回。被测分支：`feat/html-preview`。
+
+### 实现摘要
+
+- `.html`、`.htm`、`.xhtml` 打开后默认进入只读“预览”模式；状态栏、视图菜单和 `Ctrl+Shift+M` 均可在“预览/源码”之间切换，原有 Markdown 的“实时预览/源码”保持独立与兼容。
+- 预览使用 `srcdoc` iframe 渲染当前编辑器内容；未保存的源码在切到预览时立即重新渲染，切回源码时移除 iframe 并恢复同一个 CodeMirror 文档、光标和撤销历史。
+- 预览 iframe 仅授予 `sandbox="allow-scripts"`：页面脚本可以运行，但不能访问 ShiroView 宿主 DOM；本地同源存储、本地 `fetch`/XHR、模块脚本、表单提交、弹窗等依赖完整浏览器权限的行为受限，已在开发文档中列为边界。
+- 预览文档注入指向当前文件 URL 的 `<base>`，并从 `/doc/` 加载相对路径资源；宿主新增 `WebAssetMimeForExtension`，按 MIME 提供 HTML、CSS、经典 JS、JSON、字体以及音视频资源。字体响应附带 `Access-Control-Allow-Origin: *`。
+- 注入轻量桥接脚本，用于拦截页内 `#锚点` 链接以保持在当前预览内滚动，并将预览内按下的 `Ctrl+Shift+M` 通过 `postMessage` 转交宿主切回源码；宿主只接受当前活动预览 iframe 发来的该消息。
+- 预览模式获得焦点、切换标签、应用菜单和字号/换行操作时使用正确的焦点目标；另存为其他语言时移除 HTML 预览 iframe，另存为 HTML 时按 Markdown 的既有习惯切到预览。
+- 版本与安装包统一为 `0.3.0`，页面状态栏与关于对话框版本同步；README、开发文档、图标规范版本、第三方声明和验证记录同步更新。
+
+### 验证结果
+
+- `pnpm run typecheck` 通过；`pnpm run build` 单文件前端 1,996.81 kB（gzip 898.46 kB）；原生 MSBuild 构建通过。
+- HTML 预览真实 WebView2 测试 **18/18**，普通路径与“中文 目录 测试/页面 预览.html”特殊路径各跑一轮均通过。覆盖：`.html` 图标；默认预览且编辑器隐藏；状态栏“预览/源码”按钮；相对 CSS、外部经典 JS、SVG 图片实际加载；`<base>` 指向本地文件 URL；脚本无法访问父文档；`#目标` 链接保持在 `about:srcdoc` 内滚动；切到源码后 iframe 被移除；源码修改标记脏标签；按 `Ctrl+Shift+M` 以未保存内容重新渲染；在预览 iframe 内按 `Ctrl+Shift+M` 能切回源码；全程无 page/console error。见 `verification/html-preview-round8/html-preview.log`、`html-preview-special.log` 与 `verification/workspace/html-preview-round8/html-preview.png`。
+- Markdown 回归 **6/6**：仍默认“实时预览”、无 HTML iframe、`Ctrl+Shift+M` 在源码与实时预览间往返、无 page/console error。见 `verification/html-preview-round8/markdown-regression.log`。
+- 回归：文件图标 **38/38**；PDF/EPUB **11/11**（仍保留 `epub.js` 注册 `unload` 监听导致的一条第三方权限策略警告，不影响显示）；无文件启动版本检查显示 `ShiroView 0.3.0`，最近文件图标均加载完成。见 `icons-regression.log`、`pdf-epub-regression.log`、`version.log`。
+- 静态同步检查全部通过：安装包 `SupportedTypes=102`、`Capabilities\FileAssociations=102` 且一致唯一；文件对话框支持过滤器 102；图片过滤器 14；PDF/EPUB 过滤器 2；版本点均为 `0.3.0`；无 Playwright 项目依赖。见 `verification/html-preview-round8/static.log`。
+- 完整执行 `.\build.ps1 -Configuration Release -Installer` 通过：`out\installer\ShiroView-0.3.0-Setup.exe`，约 7.3 MB。见 `verification/html-preview-round8/installer-build.log`。
+- 尚未执行：管理员 UAC 安装/升级/卸载实装验证；前几轮完整 179 条回归未全部重跑。本轮范围外没有改动 PDF/EPUB 阅读实现。
+
+### 证据
+
+- 日志：`verification/html-preview-round8/static.log`、`version.log`、`html-preview.log`、`html-preview-special.log`、`markdown-regression.log`、`icons-regression.log`、`pdf-epub-regression.log`、`installer-build.log`
+- 截图：`verification/workspace/html-preview-round8/html-preview.png`
+- 测试脚本：`verification/scripts/test-html-preview.mjs`、`test-markdown-regression-round8.mjs`、`test-version-round8.mjs`、`check-release-static-round8.mjs`
+- 预览测试夹具：`verification/workspace/html-preview-round8/site/`
