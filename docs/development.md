@@ -32,9 +32,10 @@
 
 1. 检查 `packages/Microsoft.Web.WebView2.1.0.4402.50/`，缺失时从 NuGet 下载 WebView2 SDK；
 2. 运行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，生成 `src/web/dist/index.html`；
-3. 调用 MSBuild 构建 `src/ShiroView.vcxproj`，把前端和图标嵌入资源；
-4. 输出 `out\x64\Release\ShiroView.exe`；
-5. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.3.0-Setup.exe`。
+3. 调用 MSBuild 构建 `src/ShiroView.vcxproj`，把前端和应用图标嵌入资源；
+4. 调用 MSBuild 构建 `src/ShiroViewIcon.vcxproj`，生成资源管理器图标处理器；
+5. 输出 `out\x64\Release\ShiroView.exe` 与 `out\x64\Release\ShiroViewIcon.dll`；
+6. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.4.0-Setup.exe`。
 
 可选参数：
 
@@ -55,7 +56,8 @@ pnpm run icon
 
 - 安装程序默认请求管理员权限（UAC），安装到 `C:\Program Files\ShiroView`（`{autopf}\ShiroView`），为所有用户创建开始菜单快捷方式和可选的桌面快捷方式。
 - 安装时可选择为所有用户把 ShiroView 加入“打开方式”和默认应用列表，以及添加文件右键菜单“用 ShiroView 打开”；Windows 11 的该右键项位于“显示更多选项”。相关注册表项位于 `HKLM`。
-- 安装器不会静默修改默认程序。完成页可打开 Windows“默认应用”设置；应用内“帮助 → 默认应用设置…”和开始菜单“ShiroView 默认应用设置”也会打开同一设置入口，默认文件类型需在设置中确认。
+- 选择关联任务时同时安装 `ShiroViewIcon.dll` 与 `file-icons\*.ico`，在 `ShiroView.Document` 和 `Applications\ShiroView.exe` 两个既有 ProgID 下注册同一个 IconHandler；因此无需改动用户已选择的默认 ProgID，即可让已由 ShiroView 打开的格式在资源管理器中按类型显示图标。安装器不静默更改其他应用的文件类型默认关联。
+- 安装器不会静默修改默认程序。完成页可打开 Windows“默认应用”设置；应用内“帮助 → 默认应用设置…”和开始菜单“ShiroView 默认应用设置”也会打开同一设置入口，默认文件类型需在设置中确认。安装完成时安装器会以原用户运行 `ie4uinit.exe -show`，尝试刷新 Shell 图标缓存。
 - 卸载需要管理员权限，可从 Windows 设置或运行安装目录中的 `unins000.exe`；用户设置位于 `%LOCALAPPDATA%\ShiroView`，卸载时默认保留。
 - 安装后的 `ShiroView.exe` 以普通用户权限运行，不默认请求管理员；仅在编辑受保护位置的文本文件时，才需要用户主动选择“以管理员身份运行”。
 - 旧版本（默认安装在 `%LOCALAPPDATA%\Programs\ShiroView` 的按用户版本）与新机器级版本使用同一个 AppId；升级前建议先从 Windows 设置卸载旧版本，避免留下两份副本。
@@ -68,7 +70,7 @@ pnpm run icon
 .\out\x64\Release\ShiroView.exe .\samples\README.md .\samples\config.json
 ```
 
-设置环境变量 `SHIROVIEW_DEBUG_PORT=9333` 后，WebView2 会开启本地 CDP 端口，便于自动化验证。应用也支持 `--open-default-apps` 启动参数，直接打开 Windows 默认应用设置。
+设置环境变量 `SHIROVIEW_DEBUG_PORT=9333` 后，WebView2 会开启本地 CDP 端口，便于自动化验证。设置 `SHIROVIEW_USER_DATA=<目录>` 可把设置、最近文件与 WebView2 用户数据隔离到指定目录，便于测试且不影响正式用户数据。应用也支持 `--open-default-apps` 启动参数，直接打开 Windows 默认应用设置。
 
 ## 架构
 
@@ -79,7 +81,8 @@ pnpm run icon
 - **原始 HTML**：单行 `HTMLBlock` 经 allowlist 清洗后渲染为 DOM；`<div align="...">` 容器通过全文档扫描为内部行应用居中对齐；行内 `HTMLTag` 隐藏并应用对应样式。`<script>`、`<style>`、`<iframe>`、表单控件、`on*` 事件属性和 `style` 会被移除。
 - **图片**：Markdown 图片和 HTML `<img>` 共用相对路径、远程 URL 与本地 `/doc/` 解析；支持 HTML `width`/`height`，加载失败显示 `alt` 回退。
 - **HTML 预览**：`.html`、`.htm`、`.xhtml` 默认打开网页预览，`Ctrl+Shift+M` 在预览与源码之间切换；预览用 `srcdoc` 渲染当前编辑器内容，注入指向打开文件位置的 `<base>`，因此在未保存修改上也能加载相对路径的 CSS、经典脚本、图片、字体和音视频。iframe 使用 `sandbox="allow-scripts"` 隔离，页面脚本不能访问宿主 DOM；切换回源码会移除 iframe 并停止页面脚本。
-- **PDF 与 EPUB**：宿主把 PDF/EPUB 作为只读文档返回 `/doc/` 资源 URL；PDF 在前端取回为 Blob 后交给 WebView2 内置 PDF 查看器；EPUB 由 epub.js 解析为只读分页阅读器，提供目录、上一页和下一页，书内脚本被禁用。
+- **PDF 与 EPUB**：宿主把 PDF/EPUB 作为只读文档返回 `/doc/` 资源 URL；PDF 在前端取回为 Blob 后交给 WebView2 内置 PDF 查看器；EPUB 由 epub.js 解析为只读分页阅读器，提供目录、字号（80%–200%）与字体族（默认/衬线/无衬线/楷体/等宽）、纸张/白色/护眼/夜间背景、自动恢复阅读位置、书签（添加/跳转/删除）、侧边与键盘翻页，书内脚本被禁用。EPUB 设置、进度和书签保存在 WebView2 的本地存储中，按文件路径区分书籍。
+- **资源管理器图标**：`ShiroViewIcon.dll` 是 Windows Shell IconHandler（`IPersistFile` + `IExtractIconW`），按扩展名/特殊文件名返回同目录 `file-icons\<iconId>.ico`；通过 `ShellEx\IconHandler` 挂到既有 ProgID 上，兼容 `ShiroView.Document` 与 `Applications\ShiroView.exe` 的已有 UserChoice。
 - **编码与保存**：读取时检测 BOM、UTF-8、UTF-16 和 ANSI/GB18030 回退；保存时按标签的编码、BOM 和换行设置重新编码，使用同目录临时文件、`FlushFileBuffers` 和 `MoveFileExW(REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`。
 
 ## 常用快捷键
@@ -116,6 +119,7 @@ pnpm run icon
 ## 已知边界
 
 - PDF 阅读依赖 WebView2 Runtime 的内置 PDF 查看器；EPUB 阅读器基于 epub.js，当前只读，禁用书内脚本，尚未对加密/DRM 电子书和全部 EPUB 3.3 特性做完整验证；CSV、Office 和音视频尚未支持；TIFF、HEIC、PSD、JPEG XL 等需要额外解码器的图片格式尚未适配。
+- 资源管理器图标只对当前默认打开程序为 ShiroView 的文件类型生效，不改变其他应用已经选定的默认程序；便携 ZIP 不写注册表，因此不注册按类型图标。管理员 UAC 真实安装/升级/卸载和安装后的 Explorer 视觉确认尚未在当前非提升会话执行，需要在安装机上确认。
 - SVG 以图片预览打开，暂不提供源码编辑切换。
 - HTML 预览默认只读，需切到源码编辑；预览会为当前未保存内容重建页面。沙箱只授予脚本执行权限，不授予同源权限，因此依赖同源存储、本地 `fetch`/XHR、ES 模块加载、表单提交或弹窗的页面行为可能受限；需要服务器的页面不等同于浏览器中的完整行为。
 - 新增的独立语言高亮复用已打包的 CodeMirror legacy modes，未新增 PHP、CMake、LaTeX 等语法包。

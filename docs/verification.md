@@ -1,7 +1,7 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30 至 2026-12-31
-验证对象：ShiroView 0.3.0（历轮为 0.1.0 至 0.2.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons` 与第八轮 `feat/html-preview`
+验证对象：ShiroView 0.4.0（历轮为 0.1.0 至 0.3.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons`、第八轮 `feat/html-preview` 与第九轮 `feat/reader-shell-icons`
 
 > 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）、第五轮（图片预览滚轮缩放）与第六轮（图片拖拽平移与格式适配）的记录见文末。
 >
@@ -10,6 +10,8 @@
 > 第五轮为 49 个扩展名，第六轮为 100 个；第七轮加入 `.pdf` 与 `.epub` 后为 102 个。此前记录中的数量仅代表当时版本。
 >
 > 第一轮“PDF / 二进制降级”中的 PDF 项仅代表 0.1.0；0.2.0 起 PDF 与 EPUB 由内置只读阅读器打开，见第七轮。
+>
+> 第九轮（0.4.0）为 EPUB 阅读器新增字体族/字号、背景主题、书签、阅读进度与键盘/侧边翻页，并为 Windows 资源管理器接入 IconHandler 按格式图标；102 个注册扩展名保持不变。
 
 ## 环境
 
@@ -395,3 +397,35 @@ warm user-data: cdp=486ms editorReady=879ms
 - 截图：`verification/workspace/html-preview-round8/html-preview.png`
 - 测试脚本：`verification/scripts/test-html-preview.mjs`、`test-markdown-regression-round8.mjs`、`test-version-round8.mjs`、`check-release-static-round8.mjs`
 - 预览测试夹具：`verification/workspace/html-preview-round8/site/`
+
+## 第九轮验证：EPUB 阅读舒适性与资源管理器按类型图标（2026-12-31）
+
+用户指出 EPUB 阅读器字号、字体、背景不可调，缺少书签/阅读位置记录，上一页/下一页不顺手；并明确要求文件类型图标显示在 Windows 资源管理器而非只在 ShiroView 标签页内。被测分支：`feat/reader-shell-icons`。
+
+### 实现摘要
+
+- EPUB 阅读器增加：字体族（默认/衬线/无衬线/楷体/等宽）、字号（80%–200%，10% 步进）、纸张/白色/护眼/夜间四种背景、当前章节与进度条、自动恢复上次阅读位置、书签（添加当前页、列表跳转、删除、自动去重），以及 40×56 侧边按钮、方向键/PageUp/PageDown/空格翻页。所有阅读偏好、进度和书签存入 WebView2 本地存储；进度和书签按文件路径区分。
+- 修复了 EPUB 主题注入的两个根因：`registerCss` 主题不会被 epub.js 初始/新内容注入；未生成 locations 时百分比可能被占位值 0 覆盖。另修复面板关闭后 `resize()` 与 `display()` 并发导致跳转静默丢失，以及键盘事件在 passive 监听器中调用 `preventDefault()` 的问题。
+- 相应用户反馈，翻页按钮由文本字形 `‹`/`›` 改为统一尺寸的内联 SVG 箭头并重新居中；真实窗口测量确认左右按钮矩形和箭头中心均为 0px 偏差。
+- 资源管理器图标：新增 `src/ShiroViewIcon.cpp`（IconHandler，`IExtractIconW` + `IPersistFile`）、`.def`、DLL 工程、`src/ShiroViewIconMap.inc`（102 个扩展名映射到 33 个 iconId）和 `installer/icons/*.ico`（33 个多尺寸图标）。在既有的 `ShiroView.Document` 与 `Applications\ShiroView.exe` 两个 ProgID 上注册同一 CLSID 的 `ShellEx\IconHandler`，保留 `DefaultIcon` 回退，从而兼容用户升级前已经设置的默认关联；不拆换默认 ProgID，也不修改 102 个扩展名。
+- 安装器新增 DLL/图标文件、CLSID/InprocServer32、两个 ProgID 的 ShellEx 注册和安装完成后的 `ie4uinit.exe -show` 图标缓存刷新；便携 ZIP 不写注册表。
+- 版本统一为 `0.4.0`：`build.ps1`、`installer/ShiroView.iss`、`src/app.manifest`、`src/web/package.json`、`src/web/src/main.ts`、README、开发文档、图标规范、第三方声明与验证记录同步。
+- 测试隔离：应用支持 `SHIROVIEW_USER_DATA` 环境变量，本轮真实测试使用 `verification/workspace/` 下的独立目录，不污染用户的最近文件、书签、主题与设置。
+
+### 验证结果
+
+- `pnpm run typecheck` 通过；完整执行 `.\build.ps1 -Configuration Release -Installer` 通过；最终单文件前端 2,007.64 kB（gzip 901.69 kB）；生成 `out\installer\ShiroView-0.4.0-Setup.exe`（约 9.8 MB）。
+- EPUB 真实 WebView2 测试 **64/64**，退出码 0。覆盖：工具栏控件、默认纸张主题、切换夜间主题、新章节主题、新章节字体、字号增减、字体族选择与持久化、TOC 打开与跳转、书签面板/添加/去重/跳转/删除、阅读位置重启恢复、主题/字号/字体族重启恢复、书签重启恢复、侧边按钮与键盘翻页、按钮矩形与 SVG 中心对称、全程无意外 page/console 错误。日志：`verification/round9/epub.log`；截图：`verification/epub-reader-round9/reader-dark-bookmarked.png`。
+- 仍存在 epub.js 注册 `unload` 监听产生的已知第三方权限策略警告（两轮会话共 2 条），不影响显示和功能。
+- 资源管理器 IconHandler 的真实 Shell 集成测试 **3/3** 通过：`.tpp → cpp.ico`、`.shirotest → text.ico`、`.apng`（Applications 形式 ProgID）→ `image.ico`；测试使用 HKCU 临时测试 ProgID 并在结束时清理。`.ipp` 单项因本机旧扩展缓存未命中，换未缓存扩展后通过；归因见错误记录。日志：`verification/round9/shell.log`。
+- 用临时 Inno Setup 探针验证了 CLSID 注册表转义：实际写入 HKCU 的键名为 `{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}`、默认值为同值；证据：`verification/round9/inno-brace-probe.log`。
+- 静态同步检查全部通过：`SupportedTypes=102`、`Capabilities\FileAssociations=102` 且仍全部指向 `ShiroView.Document`、文件对话框过滤器 102/图片 14/PDF&EPUB 2、版本点统一为 `0.4.0`、IconHandler 工程与 33 个 `.ico`/102 条映射/两个现有 ProgID 的 ShellEx 注册/图标缓存刷新、第三方许可、Playwright 非项目依赖、用户数据隔离变量。日志：`verification/round9/static.log`。
+- 无文件启动版本检查显示 `ShiroView 0.4.0`，无页面错误。日志：`verification/round9/version.log`；截图：`verification/round9/version-0.4.0.png`。
+- 尚未执行：管理员 UAC 的真实安装/升级/卸载；安装后 Windows 资源管理器的视觉确认（当前非提升会话无法批准 UAC）；前几轮完整 179 条回归与旧 PDF/EPUB 11 项测试（工具栏结构已变化，旧测试不直接适用；PDF 代码路径未修改，新 64 项测试覆盖 EPUB 阅读器）。
+
+### 证据
+
+- 日志：`verification/round9/final-build.log`、`static.log`、`version.log`、`epub.log`、`shell.log`、`inno-brace-probe.log`
+- 截图：`verification/epub-reader-round9/reader-dark-bookmarked.png`、`verification/round9/version-0.4.0.png`
+- 测试与探针：`verification/scripts/test-epub-reader-round9.mjs`、`test-shell-icons-round9.ps1`、`test-version-round9.mjs`、`check-release-static-round9.mjs`、`inno-brace-test.iss`
+- 归因记录：`verification/errors/2026-12-31-epub-reader-ts-hidden-toggle.md`、`2026-12-31-epub-reader-round9-test.md`、`2026-12-31-epub-theme-hook-ts.md`、`2026-12-31-iconhandler-build.md`、`2026-12-31-shell-icon-test-ipp.md`

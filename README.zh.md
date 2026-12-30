@@ -32,8 +32,8 @@
 - **通用代码编辑** — 支持 Markdown、JSON、YAML、TOML、JavaScript/TypeScript、Python、Rust、C/C++、C#、Java、Kotlin、Scala、Dart、Go、Ruby、Swift、Lua、Perl、R、Shell、PowerShell、SQL、Diff、Dockerfile、HTML、CSS、XML 等语言的语法高亮、行号、折叠、自动缩进、括号匹配和查找替换。
 - **编码与保存保真** — 自动识别 UTF-8、UTF-16 LE/BE、GB18030，保留 BOM 与换行符，并通过原子替换写入。
 - **图片预览** — 支持 PNG、JPEG（含 JFIF/JPE/PJPEG/PJP）、WebP、GIF、BMP、ICO、AVIF、APNG 与 SVG，提供适应窗口、1:1、工具栏缩放、以指针为锚点的鼠标滚轮缩放（10%–800%），放大后可按住拖动平移；其他二进制格式仍通过现有提示处理。
-- **PDF 与 EPUB 阅读** — 内置 PDF 查看器支持页面显示、缩放与页码跳转；EPUB 阅读器支持章节分页、目录跳转和上一页/下一页。两者都以只读方式打开，不修改原文件。
-- **Windows 集成** — 安装包会为所有用户添加开始菜单和可选桌面快捷方式、文件右键“用 ShiroView 打开”，并注册到 Windows 的“打开方式”和默认应用列表。
+- **PDF 与 EPUB 阅读** — 内置 PDF 查看器支持页面显示、缩放与页码跳转；EPUB 阅读器支持章节分页与目录、字体族与字号调节、纸张/白色/护眼/夜间背景、自动保存阅读位置、书签的新增/跳转/删除，以及侧边按钮和方向键翻页。两者都以只读方式打开，不修改原文件。
+- **Windows 集成** — 安装包会为所有用户添加开始菜单和可选桌面快捷方式、文件右键“用 ShiroView 打开”，注册到 Windows 的“打开方式”和默认应用列表，并为已由 ShiroView 默认打开的格式在资源管理器中显示按类型区分的文件图标（兼容升级前已设置的默认关联）。
 - **轻量原生外壳** — C++/Win32 宿主加单个内嵌 WebView2 前端，不强制显示侧边栏或文件树，让文档始终处于界面中心。
 - **标签页、查找与大纲** — 多标签、最近文件、文档大纲和查找替换直接可用，不额外占用窗口。
 
@@ -73,7 +73,7 @@
 
 发布包同时提供便携 ZIP，解压后运行 `ShiroView.exe` 即可，无需安装；运行需要系统已安装 WebView2 Runtime。
 
-如需开始菜单快捷方式和 Windows 集成，请运行发布包中的安装程序。安装程序需要管理员权限，会为所有用户安装到 Program Files，将 ShiroView 注册到 Windows“打开方式”和默认应用列表，并可从 Windows 设置中卸载。ShiroView 本身以普通用户身份运行。具体默认文件类型仍需在 Windows 设置中确认。
+如需开始菜单快捷方式和 Windows 集成，请运行发布包中的安装程序。安装程序需要管理员权限，会为所有用户安装到 Program Files，将 ShiroView 注册到 Windows“打开方式”和默认应用列表，并注册资源管理器的按类型文件图标；可从 Windows 设置中卸载。ShiroView 本身以普通用户身份运行。具体默认文件类型仍需在 Windows 设置中确认；资源管理器图标只对当前由 ShiroView 默认打开的文件类型生效，便携 ZIP 不写入系统关联。
 
 ## 🏗️ 设计理念
 
