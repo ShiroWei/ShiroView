@@ -78,8 +78,153 @@ const THEME_KEY = 'shiroview.theme';
 const FONT_KEY = 'shiroview.fontSize';
 const OUTLINE_KEY = 'shiroview.outline';
 const WEB_ORIGIN = 'https://shiroview.local';
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
 const HTML_PREVIEW_SHORTCUT = 'shiroview-html-preview-shortcut';
+const EPUB_FONT_KEY = 'shiroview.epub.fontSize';
+const EPUB_FONT_FAMILY_KEY = 'shiroview.epub.fontFamily';
+const EPUB_THEME_KEY = 'shiroview.epub.theme';
+const EPUB_PROGRESS_KEY = 'shiroview.epub.progress';
+const EPUB_BOOKMARKS_KEY = 'shiroview.epub.bookmarks';
+const EPUB_FONT_SIZES: readonly number[] = [80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200];
+type EpubThemeId = 'paper' | 'white' | 'green' | 'dark';
+type EpubFontFamilyId = 'default' | 'serif' | 'sans' | 'kai' | 'mono';
+interface EpubProgress { cfi: string; chapter: string; percent: number; updatedAt: number; }
+interface EpubBookmark { cfi: string; chapter: string; percent: number; createdAt: number; }
+interface EpubLocationPart {
+  cfi?: string;
+  href?: string;
+  index?: number;
+  percentage?: number;
+  displayed?: { page?: number; total?: number };
+}
+interface EpubLocation {
+  start?: EpubLocationPart;
+  end?: EpubLocationPart;
+  atStart?: boolean;
+  atEnd?: boolean;
+}
+const EPUB_THEMES: Record<EpubThemeId, { label: string; css: string }> = {
+  paper: {
+    label: '纸张',
+    css: [
+      'html, body { background: #f5efe2 !important; color: #332e24 !important; }',
+      'h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, td, th, figcaption { color: #332e24 !important; }',
+      'a { color: #1d4ed8 !important; }',
+      'pre, code, kbd, samp { background: #e9e1d0 !important; color: #3b2f1b !important; }',
+      ':root { color-scheme: light; }',
+    ].join('\n'),
+  },
+  white: {
+    label: '白色',
+    css: [
+      'html, body { background: #ffffff !important; color: #1f2933 !important; }',
+      'h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, td, th, figcaption { color: #1f2933 !important; }',
+      'a { color: #1d4ed8 !important; }',
+      'pre, code, kbd, samp { background: #f1f5f9 !important; color: #334155 !important; }',
+      ':root { color-scheme: light; }',
+    ].join('\n'),
+  },
+  green: {
+    label: '护眼',
+    css: [
+      'html, body { background: #e7f2e6 !important; color: #20372a !important; }',
+      'h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, td, th, figcaption { color: #20372a !important; }',
+      'a { color: #1d4ed8 !important; }',
+      'pre, code, kbd, samp { background: #d9e9d7 !important; color: #1f3528 !important; }',
+      ':root { color-scheme: light; }',
+    ].join('\n'),
+  },
+  dark: {
+    label: '夜间',
+    css: [
+      'html, body { background: #17191d !important; color: #d9e1ec !important; }',
+      'h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, td, th, figcaption { color: #d9e1ec !important; }',
+      'a { color: #7cc4ff !important; }',
+      'pre, code, kbd, samp { background: #22262e !important; color: #e2e8f0 !important; }',
+      ':root { color-scheme: dark; }',
+    ].join('\n'),
+  },
+};
+const EPUB_FONT_SELECTORS = 'html, body, h1, h2, h3, h4, h5, h6, p, li, blockquote, dd, dt, td, th, figcaption, a, span, div';
+const EPUB_FONT_FAMILIES: Record<EpubFontFamilyId, { label: string; css: string }> = {
+  default: { label: '默认字体', css: '' },
+  serif: { label: '衬线（宋体）', css: 'Georgia, "Times New Roman", "Songti SC", SimSun, serif' },
+  sans: { label: '无衬线（雅黑）', css: '"Segoe UI", "Microsoft YaHei", "PingFang SC", Arial, sans-serif' },
+  kai: { label: '楷体', css: 'KaiTi, STKaiti, "Kaiti SC", serif' },
+  mono: { label: '等宽', css: 'Consolas, "Cascadia Mono", "Courier New", monospace' },
+};
+
+function readLocalObject<T>(key: string): Record<string, T> {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw)
+      return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, T> : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalObject(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage failures; reading remains usable without persistence.
+  }
+}
+
+function readEpubFontSize(): number {
+  try {
+    const value = Number(localStorage.getItem(EPUB_FONT_KEY));
+    if (EPUB_FONT_SIZES.includes(value))
+      return value;
+  } catch {
+    // Fall through to the default.
+  }
+  return 100;
+}
+
+function readEpubTheme(): EpubThemeId {
+  try {
+    const value = localStorage.getItem(EPUB_THEME_KEY);
+    if (value && value in EPUB_THEMES)
+      return value as EpubThemeId;
+  } catch {
+    // Fall through to the default.
+  }
+  return 'paper';
+}
+
+function readEpubFontFamily(): EpubFontFamilyId {
+  try {
+    const value = localStorage.getItem(EPUB_FONT_FAMILY_KEY);
+    if (value && value in EPUB_FONT_FAMILIES)
+      return value as EpubFontFamilyId;
+  } catch {
+    // Fall through to the default.
+  }
+  return 'default';
+}
+
+function chevronIcon(direction: 'left' | 'right'): SVGSVGElement {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(namespace, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '20');
+  svg.setAttribute('height', '20');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(namespace, 'path');
+  path.setAttribute('d', direction === 'left' ? 'M14.5 5 7.5 12l7 7' : 'M9.5 5l7 7-7 7');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
+}
 const HTML_PREVIEW_BRIDGE = `<script>
 (function () {
   document.addEventListener('click', function (event) {
@@ -1394,25 +1539,84 @@ class ShiroViewApp {
     const tocButton = el('button', 'book-tool', '目录');
     tocButton.type = 'button';
     tocButton.title = '显示目录';
-    const prevButton = el('button', 'book-tool', '上一页');
-    prevButton.type = 'button';
-    const nextButton = el('button', 'book-tool', '下一页');
-    nextButton.type = 'button';
-    tocButton.disabled = true;
-    prevButton.disabled = true;
-    nextButton.disabled = true;
+    const bookmarkButton = el('button', 'book-tool', '书签');
+    bookmarkButton.type = 'button';
+    bookmarkButton.title = '显示书签';
     const chapterLabel = el('span', 'book-label', '正在加载 EPUB…');
-    toolbar.append(tocButton, prevButton, nextButton, chapterLabel);
+    const progressLabel = el('span', 'epub-progress-label', '—');
+    const themeSelect = el('select', 'book-select book-theme-select');
+    themeSelect.title = '阅读背景主题';
+    for (const [themeId, themeDefinition] of Object.entries(EPUB_THEMES)) {
+      const option = document.createElement('option');
+      option.value = themeId;
+      option.textContent = themeDefinition.label;
+      themeSelect.append(option);
+    }
+    const fontFamilySelect = el('select', 'book-select book-font-select');
+    fontFamilySelect.title = '阅读字体';
+    for (const [familyId, familyDefinition] of Object.entries(EPUB_FONT_FAMILIES)) {
+      const option = document.createElement('option');
+      option.value = familyId;
+      option.textContent = familyDefinition.label;
+      fontFamilySelect.append(option);
+    }
+    const fontSmaller = el('button', 'book-tool', 'A-');
+    fontSmaller.type = 'button';
+    fontSmaller.title = '减小字号';
+    fontSmaller.setAttribute('aria-label', '减小字号');
+    const fontLabel = el('span', 'book-font-size', '100%');
+    const fontLarger = el('button', 'book-tool', 'A+');
+    fontLarger.type = 'button';
+    fontLarger.title = '增大字号';
+    fontLarger.setAttribute('aria-label', '增大字号');
+    toolbar.append(tocButton, bookmarkButton, chapterLabel, progressLabel, themeSelect, fontFamilySelect, fontSmaller, fontLabel, fontLarger);
+
+    const progressTrack = el('div', 'epub-progress-track');
+    const progressFill = el('span', 'epub-progress-fill');
+    progressTrack.append(progressFill);
 
     const body = el('div', 'epub-body');
     const tocPanel = el('div', 'epub-toc');
     tocPanel.hidden = true;
+    const bookmarksPanel = el('div', 'epub-toc epub-bookmarks');
+    bookmarksPanel.hidden = true;
+    bookmarksPanel.append(el('div', 'bookmark-heading', '阅读书签'));
+    const addBookmarkButton = el('button', 'bookmark-add', '＋ 添加当前页');
+    addBookmarkButton.type = 'button';
+    const bookmarkList = el('div', 'bookmark-list');
+    bookmarksPanel.append(addBookmarkButton, bookmarkList);
+
+    const stage = el('div', 'epub-stage');
     const reader = el('div', 'epub-reader');
     reader.append(el('div', 'book-loading', '正在加载 EPUB…'));
-    body.append(tocPanel, reader);
-    pane.append(toolbar, body);
+    const prevPageButton = el('button', 'epub-page-button is-prev');
+    prevPageButton.type = 'button';
+    prevPageButton.title = '上一页';
+    prevPageButton.setAttribute('aria-label', '上一页');
+    prevPageButton.append(chevronIcon('left'));
+    const nextPageButton = el('button', 'epub-page-button is-next');
+    nextPageButton.type = 'button';
+    nextPageButton.title = '下一页';
+    nextPageButton.setAttribute('aria-label', '下一页');
+    nextPageButton.append(chevronIcon('right'));
+    stage.append(reader, prevPageButton, nextPageButton);
+    body.append(tocPanel, bookmarksPanel, stage);
+    pane.append(toolbar, progressTrack, body);
     this.editorsEl.append(pane);
     const tab = this.createBookTab(data, id, name, path, 'epub', pane);
+
+    let fontSize = readEpubFontSize();
+    let theme: EpubThemeId = readEpubTheme();
+    let fontFamily: EpubFontFamilyId = readEpubFontFamily();
+    fontLabel.textContent = `${fontSize}%`;
+    themeSelect.value = theme;
+    fontFamilySelect.value = fontFamily;
+    const bookKey = (path || name).toLowerCase();
+    const controls: Array<HTMLButtonElement | HTMLSelectElement> = [
+      tocButton, bookmarkButton, themeSelect, fontFamilySelect, fontSmaller, fontLarger, addBookmarkButton, prevPageButton, nextPageButton,
+    ];
+    for (const control of controls)
+      control.disabled = true;
 
     let disposed = false;
     let loadedBook: Book | null = null;
@@ -1423,15 +1627,23 @@ class ShiroViewApp {
       tab.book = undefined;
     };
 
+    const closePanels = () => {
+      tocPanel.hidden = true;
+      bookmarksPanel.hidden = true;
+      tocButton.classList.remove('is-active');
+      bookmarkButton.classList.remove('is-active');
+    };
+
     const showError = (message: string) => {
       if (tab.book)
         tab.book.chapter = '打开失败';
       chapterLabel.textContent = '打开失败';
       chapterLabel.title = message;
-      tocButton.disabled = true;
-      prevButton.disabled = true;
-      nextButton.disabled = true;
-      tocPanel.hidden = true;
+      for (const control of controls)
+        control.disabled = true;
+      closePanels();
+      progressLabel.textContent = '—';
+      progressFill.style.width = '0%';
       const error = el('div', 'book-error');
       error.append(el('strong', 'book-error-title', '无法打开 EPUB'), el('p', 'book-error-text', message));
       reader.replaceChildren(error);
@@ -1459,6 +1671,8 @@ class ShiroViewApp {
           spread: 'auto',
           allowScriptedContent: false,
         });
+        const spine = book.spine as unknown as { length?: number };
+        const spineCount = Math.max(1, spine.length ?? 1);
         const tocEntries: Array<{ label: string; href: string; depth: number }> = [];
         try {
           const navigation = await book.loaded.navigation;
@@ -1486,22 +1700,119 @@ class ShiroViewApp {
           });
           return match?.label ?? base;
         };
-        const updateChapter = (href: string | undefined) => {
-          if (!href)
-            return;
-          const label = labelForHref(href);
-          if (!label)
-            return;
-          chapterLabel.textContent = label;
-          if (tab.book) {
-            tab.book.chapter = label;
-            if (this.activeId === tab.id)
-              this.refreshStatus();
-          }
+        const clampPercent = (value: number): number => Math.max(0, Math.min(1, value));
+        const percentFor = (location: EpubLocation): number => {
+          const start = location.start;
+          if (location.atEnd)
+            return 1;
+          if (location.atStart)
+            return 0;
+          // Without generated locations, epub.js can report a placeholder
+          // percentage of 0 even on later pages. Only trust it when real
+          // locations exist; otherwise estimate from spine and page progress.
+          if (book.locations.length() > 0 && typeof start?.percentage === 'number')
+            return clampPercent(start.percentage);
+          const index = start?.index ?? 0;
+          const page = start?.displayed?.page ?? 1;
+          const total = Math.max(1, start?.displayed?.total ?? 1);
+          return clampPercent((index + Math.max(0, page - 1) / total) / spineCount);
         };
 
-        rendition.on('relocated', (location: { start?: { href?: string } }) => {
-          updateChapter(location.start?.href);
+        const themeStyleKey = 'shiroview-epub-theme';
+        const readingCss = (): string => {
+          const fontCss = EPUB_FONT_FAMILIES[fontFamily].css;
+          return [
+            EPUB_THEMES[theme].css,
+            fontCss ? `${EPUB_FONT_SELECTORS} { font-family: ${fontCss} !important; }` : '',
+          ].filter(Boolean).join('\n');
+        };
+        const updateReadingStyle = (): void => {
+          // epubjs's type declares getContents() as Contents, but at runtime it
+          // returns the array of rendered content documents.
+          const contents = rendition.getContents() as unknown as Array<{ addStylesheetCss: (css: string, key?: string) => boolean }>;
+          for (const content of contents)
+            content.addStylesheetCss(readingCss(), themeStyleKey);
+        };
+        // epub.js's inject() skips registerCss-only themes for initial and new
+        // content, so add the selected theme/font CSS explicitly to each view.
+        rendition.hooks.content.register((contents: { addStylesheetCss: (css: string, key?: string) => boolean }) => {
+          contents.addStylesheetCss(readingCss(), themeStyleKey);
+        });
+        const applyTheme = (next: EpubThemeId): void => {
+          theme = next;
+          updateReadingStyle();
+        };
+        rendition.themes.override('font-size', `${fontSize}%`, true);
+
+        const applyFontSize = (next: number): void => {
+          const currentIndex = Math.max(0, EPUB_FONT_SIZES.indexOf(fontSize));
+          const targetIndex = Math.max(0, Math.min(EPUB_FONT_SIZES.length - 1, currentIndex + next));
+          fontSize = EPUB_FONT_SIZES[targetIndex];
+          fontLabel.textContent = `${fontSize}%`;
+          rendition.themes.override('font-size', `${fontSize}%`, true);
+          fontSmaller.disabled = fontSize <= EPUB_FONT_SIZES[0];
+          fontLarger.disabled = fontSize >= EPUB_FONT_SIZES[EPUB_FONT_SIZES.length - 1];
+          try {
+            localStorage.setItem(EPUB_FONT_KEY, String(fontSize));
+          } catch {
+            // Persistence is optional.
+          }
+        };
+        fontSmaller.addEventListener('click', () => applyFontSize(-1));
+        fontLarger.addEventListener('click', () => applyFontSize(1));
+        themeSelect.addEventListener('change', () => {
+          const next = themeSelect.value as EpubThemeId;
+          if (!(next in EPUB_THEMES))
+            return;
+          applyTheme(next);
+          try {
+            localStorage.setItem(EPUB_THEME_KEY, next);
+          } catch {
+            // Persistence is optional.
+          }
+        });
+        fontFamilySelect.addEventListener('change', () => {
+          const next = fontFamilySelect.value as EpubFontFamilyId;
+          if (!(next in EPUB_FONT_FAMILIES))
+            return;
+          fontFamily = next;
+          updateReadingStyle();
+          try {
+            localStorage.setItem(EPUB_FONT_FAMILY_KEY, next);
+          } catch {
+            // Persistence is optional.
+          }
+        });
+
+        const settleLayout = (): Promise<void> => new Promise((resolve) => {
+          requestAnimationFrame(() => {
+            if (stage.clientWidth > 0 && stage.clientHeight > 0)
+              rendition.resize(stage.clientWidth, stage.clientHeight);
+            resolve();
+          });
+        });
+        const navigateTo = (target: string): void => {
+          // resize() clears the current views in epub.js; display only after the
+          // re-layout has completed or navigation is silently lost.
+          void settleLayout()
+            .then(() => rendition.display(target))
+            .catch((error) => this.toast(errorMessage(error), 'error', 3000));
+        };
+        tocButton.addEventListener('click', () => {
+          const open = Boolean(tocPanel.hidden);
+          closePanels();
+          tocPanel.hidden = !open;
+          tocButton.classList.toggle('is-active', open);
+          void settleLayout();
+        });
+        bookmarkButton.addEventListener('click', () => {
+          const open = Boolean(bookmarksPanel.hidden);
+          closePanels();
+          bookmarksPanel.hidden = !open;
+          bookmarkButton.classList.toggle('is-active', open);
+          if (open)
+            renderBookmarks();
+          void settleLayout();
         });
 
         for (const entry of tocEntries) {
@@ -1510,45 +1821,173 @@ class ShiroViewApp {
           button.title = entry.label;
           button.style.paddingLeft = `${12 + entry.depth * 14}px`;
           button.addEventListener('click', () => {
-            tocPanel.hidden = true;
-            tocButton.classList.remove('is-active');
-            void rendition.display(entry.href).catch((error) => this.toast(errorMessage(error), 'error', 3000));
+            closePanels();
+            navigateTo(entry.href);
           });
           tocPanel.append(button);
         }
-        if (tocEntries.length === 0) {
-          tocButton.disabled = true;
+        if (tocEntries.length === 0)
           tocPanel.append(el('div', 'book-toc-empty', '这本书没有可用目录。'));
-        }
-        else {
-          tocButton.disabled = false;
-        }
 
-        tocButton.addEventListener('click', () => {
-          tocPanel.hidden = !tocPanel.hidden;
-          tocButton.classList.toggle('is-active', !tocPanel.hidden);
-        });
-        prevButton.addEventListener('click', () => {
-          void rendition.prev().catch(() => {});
-        });
-        nextButton.addEventListener('click', () => {
-          void rendition.next().catch(() => {});
+        let currentLocation: { cfi: string; chapter: string; percent: number } | null = null;
+        let bookmarks: EpubBookmark[] = [];
+        const bookmarkMap = readLocalObject<EpubBookmark[]>(EPUB_BOOKMARKS_KEY);
+        if (Array.isArray(bookmarkMap[bookKey]))
+          bookmarks = bookmarkMap[bookKey].filter((item) => item && typeof item.cfi === 'string');
+        const persistBookmarks = (): void => {
+          const map = readLocalObject<EpubBookmark[]>(EPUB_BOOKMARKS_KEY);
+          map[bookKey] = bookmarks;
+          writeLocalObject(EPUB_BOOKMARKS_KEY, map);
+        };
+        const saveProgress = (location: { cfi: string; chapter: string; percent: number }): void => {
+          const map = readLocalObject<EpubProgress>(EPUB_PROGRESS_KEY);
+          map[bookKey] = { ...location, updatedAt: Date.now() };
+          writeLocalObject(EPUB_PROGRESS_KEY, map);
+        };
+        const closeBookmarkPanel = (): void => {
+          bookmarksPanel.hidden = true;
+          bookmarkButton.classList.remove('is-active');
+        };
+        const renderBookmarks = (): void => {
+          bookmarkButton.textContent = bookmarks.length > 0 ? `书签 ${bookmarks.length}` : '书签';
+          bookmarkList.replaceChildren();
+          if (bookmarks.length === 0) {
+            bookmarkList.append(el('div', 'bookmark-empty', '还没有书签。翻到想记住的页面后点击“添加当前页”。'));
+            return;
+          }
+          for (const bookmark of bookmarks) {
+            const row = el('div', 'bookmark-row');
+            const jump = el('button', 'bookmark-jump');
+            jump.type = 'button';
+            jump.title = bookmark.chapter || '书签';
+            jump.append(
+              el('span', 'bookmark-label', bookmark.chapter || '书签'),
+              el('span', 'bookmark-percent', `${Math.round(clampPercent(bookmark.percent) * 100)}%`),
+            );
+            jump.addEventListener('click', () => {
+              closeBookmarkPanel();
+              navigateTo(bookmark.cfi);
+            });
+            const remove = el('button', 'bookmark-remove', '×');
+            remove.type = 'button';
+            remove.title = '删除书签';
+            remove.setAttribute('aria-label', '删除书签');
+            remove.addEventListener('click', (event) => {
+              event.stopPropagation();
+              bookmarks = bookmarks.filter((item) => item.cfi !== bookmark.cfi);
+              persistBookmarks();
+              renderBookmarks();
+            });
+            row.append(jump, remove);
+            bookmarkList.append(row);
+          }
+        };
+        renderBookmarks();
+
+        addBookmarkButton.addEventListener('click', () => {
+          const location = currentLocation;
+          if (!location)
+            return;
+          if (bookmarks.some((bookmark) => bookmark.cfi === location.cfi)) {
+            this.toast('当前页已有书签。', 'info', 1600);
+            return;
+          }
+          bookmarks.push({
+            cfi: location.cfi,
+            chapter: location.chapter || '书签',
+            percent: location.percent,
+            createdAt: Date.now(),
+          });
+          persistBookmarks();
+          renderBookmarks();
+          this.toast('已添加书签。', 'success', 1600);
         });
 
-        await rendition.display();
+        const updateLocation = (location: EpubLocation): void => {
+          const start = location.start;
+          const href = start?.href;
+          const chapter = labelForHref(href);
+          const cfi = start?.cfi;
+          const percent = percentFor(location);
+          const percentText = `${Math.round(percent * 100)}%`;
+          progressLabel.textContent = percentText;
+          progressFill.style.width = percentText;
+          if (chapter) {
+            chapterLabel.textContent = chapter;
+            chapterLabel.title = chapter;
+          }
+          if (cfi)
+            currentLocation = { cfi, chapter: chapter || '书签', percent };
+          prevPageButton.disabled = Boolean(location.atStart);
+          nextPageButton.disabled = Boolean(location.atEnd);
+          addBookmarkButton.disabled = !currentLocation;
+          if (tab.book) {
+            tab.book.chapter = chapter || tab.book.chapter;
+            if (this.activeId === tab.id)
+              this.refreshStatus();
+          }
+          if (currentLocation)
+            saveProgress(currentLocation);
+        };
+        rendition.on('relocated', (location: EpubLocation) => updateLocation(location));
+
+        const turnPage = (direction: number): void => {
+          if ((direction < 0 && prevPageButton.disabled) || (direction > 0 && nextPageButton.disabled))
+            return;
+          const action = direction < 0 ? rendition.prev() : rendition.next();
+          void action.catch(() => {});
+        };
+        prevPageButton.addEventListener('click', () => turnPage(-1));
+        nextPageButton.addEventListener('click', () => turnPage(1));
+        const handlePageKey = (event: KeyboardEvent): void => {
+          if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey)
+            return;
+          const target = event.target as HTMLElement | null;
+          if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable))
+            return;
+          const key = event.key;
+          if (key === 'ArrowLeft' || key === 'PageUp' || (key === ' ' && event.shiftKey)) {
+            event.preventDefault();
+            turnPage(-1);
+          } else if (key === 'ArrowRight' || key === 'PageDown' || key === ' ') {
+            event.preventDefault();
+            turnPage(1);
+          }
+        };
+        // epub.js forwards content keydown events from passive listeners, where
+        // preventDefault() is not allowed. Listen directly with passive: false.
+        rendition.hooks.content.register((contents: { document: Document }) => {
+          contents.document.addEventListener('keydown', handlePageKey, { passive: false });
+        });
+
+        const savedProgress = readLocalObject<EpubProgress>(EPUB_PROGRESS_KEY)[bookKey];
+        const initialTarget = savedProgress && typeof savedProgress.cfi === 'string' ? savedProgress.cfi : undefined;
+        try {
+          await rendition.display(initialTarget);
+        } catch (error) {
+          if (!initialTarget)
+            throw error;
+          await rendition.display();
+        }
         if (disposed) {
           book.destroy();
           loadedBook = null;
           return;
         }
         reader.querySelector('.book-loading')?.remove();
-        prevButton.disabled = false;
-        nextButton.disabled = false;
-        try {
-          const current = (await rendition.currentLocation()) as { href?: string; start?: { href?: string } };
-          updateChapter(current.start?.href ?? current.href);
-        } catch {
-          // The relocated event will provide the same information.
+        tocButton.disabled = tocEntries.length === 0;
+        bookmarkButton.disabled = false;
+        themeSelect.disabled = false;
+        fontFamilySelect.disabled = false;
+        fontSmaller.disabled = fontSize <= EPUB_FONT_SIZES[0];
+        fontLarger.disabled = fontSize >= EPUB_FONT_SIZES[EPUB_FONT_SIZES.length - 1];
+        addBookmarkButton.disabled = !currentLocation;
+        if (!currentLocation) {
+          try {
+            rendition.reportLocation();
+          } catch {
+            // The relocated event remains the fallback.
+          }
         }
       } catch (error) {
         if (!disposed) {

@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$appVersion = '0.3.0'
+$appVersion = '0.4.0'
 $webViewVersion = '1.0.4402.50'
 $webViewFolder = Join-Path $root "packages\Microsoft.Web.WebView2.$webViewVersion"
 $webProject = Join-Path $root 'src\web'
@@ -107,6 +107,13 @@ try {
 
     $exe = Join-Path $root "out\x64\$Configuration\ShiroView.exe"
     Write-Host "构建完成：$exe"
+
+    Write-Host '正在构建资源管理器图标处理器 ...'
+    & $msbuild (Join-Path $root 'src\ShiroViewIcon.vcxproj') "/p:Configuration=$Configuration" '/p:Platform=x64' /m /nologo /v:minimal
+    if ($LASTEXITCODE -ne 0) { throw '图标处理器构建失败。' }
+    $iconDll = Join-Path $root "out\x64\$Configuration\ShiroViewIcon.dll"
+    if (-not (Test-Path $iconDll)) { throw "图标处理器未生成：$iconDll" }
+    Write-Host "构建完成：$iconDll"
 
     if ($Installer) {
         if ($Configuration -ne 'Release') {

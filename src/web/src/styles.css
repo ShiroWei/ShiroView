@@ -1594,8 +1594,10 @@ kbd {
 .book-toolbar {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  row-gap: 5px;
   min-height: 42px;
   padding: 7px 12px;
   border-bottom: 1px solid var(--border-soft);
@@ -1628,6 +1630,7 @@ kbd {
 }
 
 .book-label {
+  flex: 1 1 120px;
   min-width: 0;
   margin-left: 6px;
   overflow: hidden;
@@ -1635,6 +1638,145 @@ kbd {
   font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.book-select {
+  flex: none;
+  height: 26px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel-bg);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.book-select:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.book-select:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.book-font-size,
+.epub-progress-label {
+  flex: none;
+  min-width: 34px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.epub-progress-label {
+  text-align: right;
+}
+
+.epub-progress-track {
+  flex: none;
+  height: 3px;
+  overflow: hidden;
+  background: var(--border-soft);
+}
+
+.epub-progress-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s ease;
+}
+
+.bookmark-heading {
+  padding: 6px 12px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.4px;
+}
+
+.bookmark-add {
+  display: block;
+  width: calc(100% - 20px);
+  margin: 0 10px 8px;
+  padding: 7px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.bookmark-add:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.bookmark-add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bookmark-list {
+  padding: 0 6px 8px;
+}
+
+.bookmark-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.bookmark-jump {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 6px;
+  border-radius: 5px;
+  text-align: left;
+}
+
+.bookmark-jump:hover {
+  background: var(--hover);
+}
+
+.bookmark-label {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookmark-percent {
+  color: var(--faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bookmark-remove {
+  flex: none;
+  width: 26px;
+  border-radius: 5px;
+  color: var(--faint);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.bookmark-remove:hover {
+  background: var(--hover);
+  color: var(--danger);
+}
+
+.bookmark-empty {
+  padding: 8px 6px 12px;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .epub-body {
@@ -1673,7 +1815,7 @@ kbd {
   font-size: 12px;
 }
 
-.epub-reader {
+.epub-stage {
   position: relative;
   flex: 1;
   min-width: 0;
@@ -1682,8 +1824,61 @@ kbd {
   background: var(--editor-bg);
 }
 
+.epub-reader {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--editor-bg);
+}
+
 .epub-reader iframe {
   border: 0;
+}
+
+.epub-page-button {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  width: 40px;
+  height: 56px;
+  padding: 0;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel-bg);
+  color: var(--text-soft);
+  opacity: 0.78;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.epub-page-button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+  opacity: 1;
+}
+
+.epub-page-button:disabled {
+  opacity: 0.26;
+  cursor: default;
+}
+
+.epub-page-button svg {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.epub-page-button.is-prev {
+  left: 16px;
+}
+
+.epub-page-button.is-next {
+  right: 16px;
 }
 
 .book-loading,

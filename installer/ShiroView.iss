@@ -1,10 +1,10 @@
 ; ShiroView Windows 安装包（Inno Setup 7）
 ; 构建： build.ps1 -Configuration Release -Installer
-; 输出： out\installer\ShiroView-0.3.0-Setup.exe
+; 输出： out\installer\ShiroView-0.4.0-Setup.exe
 
 #define MyAppName "ShiroView"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.3.0"
+  #define MyAppVersion "0.4.0"
 #endif
 #define MyAppPublisher "Shiro_Wei"
 
@@ -52,6 +52,8 @@ Name: "desktopicon"; Description: "为所有用户创建桌面快捷方式"; Gro
 
 [Files]
 Source: "..\out\x64\Release\ShiroView.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\out\x64\Release\ShiroViewIcon.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\installer\icons\*"; DestDir: "{app}\file-icons"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.zh.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -71,12 +73,20 @@ Name: "{autodesktop}\ShiroView"; Filename: "{app}\ShiroView.exe"; IconFilename: 
 [Run]
 Filename: "{app}\ShiroView.exe"; Description: "启动 ShiroView"; Flags: nowait postinstall skipifsilent runasoriginaluser
 Filename: "{app}\ShiroView.exe"; Parameters: "--open-default-apps"; Description: "打开 Windows 默认应用设置（将 ShiroView 设为 Markdown 等文件的默认程序）"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: associations
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden waituntilterminated postinstall skipifsilent runasoriginaluser skipifdoesntexist
 
 [Registry]
 ; 文件 ProgID（用于默认应用列表）
 Root: HKLM; Subkey: "Software\Classes\ShiroView.Document"; ValueType: string; ValueName: ""; ValueData: "ShiroView"; Flags: uninsdeletekey; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\ShiroView.Document\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroView.exe,0"; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\ShiroView.Document\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\ShiroView.exe"" ""%1"""; Tasks: associations
+
+; 资源管理器按格式显示的图标处理器（同时兼容已有的 ShiroView.Document 与 Applications\ShiroView.exe 默认关联）
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}"; ValueType: string; ValueName: ""; ValueData: "ShiroView File Icon Handler"; Flags: uninsdeletekey; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroViewIcon.dll"; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\ShiroView.Document\ShellEx\IconHandler"; ValueType: string; ValueName: ""; ValueData: "{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}"; Flags: uninsdeletekey; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\ShellEx\IconHandler"; ValueType: string; ValueName: ""; ValueData: "{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}"; Flags: uninsdeletekey; Tasks: associations
 
 ; 可执行文件注册（用于“打开方式”）
 Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "ShiroView"; Flags: uninsdeletekey; Tasks: associations
