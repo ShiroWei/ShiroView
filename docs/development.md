@@ -35,7 +35,7 @@
 3. 调用 MSBuild 构建 `src/ShiroView.vcxproj`，把前端和应用图标嵌入资源；
 4. 调用 MSBuild 构建 `src/ShiroViewIcon.vcxproj`，生成资源管理器图标处理器；
 5. 输出 `out\x64\Release\ShiroView.exe` 与 `out\x64\Release\ShiroViewIcon.dll`；
-6. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.5.0-Setup.exe`。
+6. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.5.1-Setup.exe`。
 
 可选参数：
 
@@ -80,7 +80,7 @@ pnpm run icon
 - **保存保真**：保存直接取当前文档文本写回，不做 Markdown → HTML → Markdown 的往返转换。代码卡片、表格和原始 HTML 是显示层，不修改源文本。
 - **原始 HTML**：单行 `HTMLBlock` 经 allowlist 清洗后渲染为 DOM；`<div align="...">` 容器通过全文档扫描为内部行应用居中对齐；行内 `HTMLTag` 隐藏并应用对应样式。`<script>`、`<style>`、`<iframe>`、表单控件、`on*` 事件属性和 `style` 会被移除。
 - **图片**：Markdown 图片和 HTML `<img>` 共用相对路径、远程 URL 与本地 `/doc/` 解析；支持 HTML `width`/`height`，加载失败显示 `alt` 回退。
-- **HTML 预览**：`.html`、`.htm`、`.xhtml` 默认打开网页预览，`Ctrl+Shift+M` 在预览与源码之间切换；预览用 `srcdoc` 渲染当前编辑器内容，注入指向打开文件位置的 `<base>`，因此在未保存修改上也能加载相对路径的 CSS、经典脚本、图片、字体和音视频。iframe 使用 `sandbox="allow-scripts"` 隔离，页面脚本不能访问宿主 DOM；切换回源码会移除 iframe 并停止页面脚本。
+- **HTML 预览**：`.html`、`.htm`、`.xhtml` 默认打开网页预览，`Ctrl+Shift+M` 在预览与源码之间切换；预览在独立预览源 `https://preview.shiroview.local` 中运行（宿主通过 `WebResourceRequested` 提供 `/frame` 引导页与 `/doc/` 资源）。父页面用 `postMessage` 把当前编辑器 HTML 交给引导页，由 `document.write` 渲染，因此未保存修改仍可即时预览；iframe 沙箱为 `allow-scripts allow-same-origin`，与主界面源不同，脚本拥有自己的同源 CSS/JS、CSSOM、localStorage 与 ES 模块能力，但不能访问宿主 DOM。预览前解析首个带 `href` 的 `<base>`：绝对 base 保留，相对 base 按真实文件地址重算并注入最前；浏览器“网页另存为”的 `.js.下载` 等资源按内层扩展名提供 MIME。切换回源码会移除 iframe 并停止页面脚本。
 - **偏好设置**：`查看 → 偏好设置…`（`Ctrl+,`）统一配置主题、编辑器字体（系统默认/Cascadia Code/JetBrains Mono/Consolas/Courier New）、Markdown 字体（系统默认/衬线/楷体/等宽）、字号（11–24 px）与缩进宽度（自动或 1–8 空格）。设置通过 `localStorage` 持久化，字体由 CSS 变量即时生效，缩进通过 CodeMirror Compartment 即时重配所有已打开编辑器；“恢复默认”重置上述偏好，不删除最近文件、书签、阅读进度或 EPUB 阅读器偏好。
 - **PDF 与 EPUB**：宿主把 PDF/EPUB 作为只读文档返回 `/doc/` 资源 URL；PDF 在前端取回为 Blob 后交给 WebView2 内置 PDF 查看器；EPUB 由 epub.js 解析为只读分页阅读器，提供目录、字号（80%–200%）与字体族（默认/衬线/无衬线/楷体/等宽）、纸张/白色/护眼/夜间背景、自动恢复阅读位置、书签（添加/跳转/删除）、侧边与键盘翻页，书内脚本被禁用。EPUB 设置、进度和书签保存在 WebView2 的本地存储中，按文件路径区分书籍。
 - **资源管理器图标**：`ShiroViewIcon.dll` 是 Windows Shell IconHandler（`IPersistFile` + `IExtractIconW`），按扩展名/特殊文件名返回同目录 `file-icons\<iconId>.ico`；通过 `ShellEx\IconHandler` 挂到既有 ProgID 上，兼容 `ShiroView.Document` 与 `Applications\ShiroView.exe` 的已有 UserChoice。
@@ -124,7 +124,7 @@ pnpm run icon
 - 资源管理器图标只对当前默认打开程序为 ShiroView 的文件类型生效，不改变其他应用已经选定的默认程序；便携 ZIP 不写注册表，因此不注册按类型图标。管理员 UAC 真实安装/升级/卸载和安装后的 Explorer 视觉确认尚未在当前非提升会话执行，需要在安装机上确认。
 - 偏好设置中的字体选项依赖系统已安装字体，缺少时按 CSS 回退栈显示。缩进的“自动”保持现有规则（文本文件 4 空格，其他语言按自身默认）；显式 1–8 空格会统一覆盖所有代码编辑器。恢复默认只作用于偏好设置面板中的项目，不影响 EPUB 阅读器自己的字体/主题/字号、书签、阅读进度与最近文件。
 - SVG 以图片预览打开，暂不提供源码编辑切换。
-- HTML 预览默认只读，需切到源码编辑；预览会为当前未保存内容重建页面。沙箱只授予脚本执行权限，不授予同源权限，因此依赖同源存储、本地 `fetch`/XHR、ES 模块加载、表单提交或弹窗的页面行为可能受限；需要服务器的页面不等同于浏览器中的完整行为。
+- HTML 预览默认只读，需切到源码编辑；预览会为当前未保存内容重建页面。预览在独立的 `https://preview.shiroview.local` 源中运行并采用 `allow-scripts allow-same-origin` 沙箱，页面脚本拥有该预览源下的同源存储、相对资源 `fetch`/XHR 与 ES 模块能力，但仍无法访问主界面 DOM；表单提交、弹窗与顶层导航仍受沙箱限制，依赖线上站点登录态、远程 API 或浏览器扩展的页面不等同于浏览器中的完整会话。
 - 新增的独立语言高亮复用已打包的 CodeMirror legacy modes，未新增 PHP、CMake、LaTeX 等语法包。
 - Markdown 代码块和表格的卡片渲染只处理顶层块，嵌套在引用或列表中的块回退为源码样式；表格暂不支持直接编辑单元格。
 - 原始 HTML 的块级渲染只处理单行块；跨多行、无空行分隔的 HTML 块仍显示源码。复杂 HTML 块标签会被展开为子内容，HTML `<a>` 只显示文本与 `title`，不触发导航。

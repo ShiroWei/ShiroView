@@ -1,6 +1,6 @@
 # 文件类型图标规范
 
-状态：已接入应用内文件图标与 Windows 资源管理器按格式图标（ShiroView 0.5.0；资源管理器图标自 0.4.0 引入）。
+状态：已接入应用内文件图标与 Windows 资源管理器按格式图标（ShiroView 0.5.1；资源管理器图标自 0.4.0 引入）。
 
 ## 1. 当前实现
 
@@ -95,4 +95,4 @@
 - **便携版**：便携 ZIP 包含 DLL 与图标目录，但不写注册表，因此默认不改变资源管理器图标。
 - **限制**：资源管理器图标只对当前默认打开程序为 ShiroView 的文件类型生效；若某格式默认仍由其他应用打开，资源管理器继续显示该应用的图标。图标缓存刷新依赖 Windows Shell；如个别旧图标未刷新，可重启资源管理器。
 - **验证**：HKCU 临时测试 ProgID 的真实 Shell 集成测试 3/3 通过：`.tpp → cpp.ico`、`.shirotest → text.ico`、`.apng`（Applications 形式 ProgID）→ `image.ico`；见 `verification/icon-handler-round9/shell-test.log`。`.ipp` 单项因本机旧扩展缓存返回空图标，改用未缓存扩展后通过，归因见 `verification/errors/2026-12-31-shell-icon-test-ipp.md`。管理员 UAC 真实安装与资源管理器视觉确认受当前非提升会话限制，尚未执行，待安装验证。
-- **版本**：图标资源与 IconHandler 自 0.4.0 引入并持续兼容；当前应用、安装包与 manifest 版本为 `0.5.0`。
+- **版本**：图标资源与 IconHandler 自 0.4.0 引入并持续兼容；当前应用、安装包与 manifest 版本为 `0.5.1`。

@@ -1,7 +1,7 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30 至 2026-12-31
-验证对象：ShiroView 0.5.0（历轮为 0.1.0 至 0.4.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons`、第八轮 `feat/html-preview`、第九轮 `feat/reader-shell-icons` 与第十轮 `feat/preferences-settings`
+验证对象：ShiroView 0.5.1（历轮为 0.1.0 至 0.5.0），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons`、第八轮 `feat/html-preview`、第九轮 `feat/reader-shell-icons`、第十轮 `feat/preferences-settings` 与第十一轮 `fix/cnm-html-preview`
 
 > 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）、第五轮（图片预览滚轮缩放）与第六轮（图片拖拽平移与格式适配）的记录见文末。
 >
@@ -14,6 +14,8 @@
 > 第九轮（0.4.0）为 EPUB 阅读器新增字体族/字号、背景主题、书签、阅读进度与键盘/侧边翻页，并为 Windows 资源管理器接入 IconHandler 按格式图标；102 个注册扩展名保持不变。
 >
 > 第十轮（0.5.0）新增统一“偏好设置”对话框：主题、编辑器/Markdown 字体、字号、缩进宽度与恢复默认；默认主题、字体、字号和文本/语言缩进行为保持不变。
+>
+> 第十一轮（0.5.1）修复 HTML 预览：本地“网页另存为”页面的相对 `<base>` 与 `.js.下载` 脚本后缀；预览改在独立源 `https://preview.shiroview.local` 上运行，恢复同源资源、CSSOM、localStorage 与 ES 模块，同时仍隔离主界面 DOM。
 
 ## 环境
 
@@ -463,3 +465,44 @@ warm user-data: cdp=486ms editorReady=879ms
 - 截图：`verification/preferences-round10/preferences-defaults.png`、`preferences-light-changed.png`、`preferences-reset.png`、`verification/round10/version-0.5.0.png`
 - 测试脚本：`verification/scripts/test-preferences-round10.mjs`、`test-version-round10.mjs`、`check-release-static-round10.mjs`
 - 归因记录：`verification/errors/2026-12-31-preferences-static-check.md`
+
+## 第十一轮验证：HTML 预览本地另存网页修复（2026-12-31）
+
+用户反馈 `D:\Users\UP_weiwei\Downloads\总览 · CNM-API.html` 在浏览器中正常，在 ShiroView 的 HTML 预览中明显不对（额度紧张，要求只做必要修复）。被测分支：`fix/cnm-html-preview`。
+
+### 根因
+
+1. 该文件是浏览器“网页另存为”产物，Head 自带 `<base href=".">`。旧 `buildHtmlPreviewDocument()` 仅在没有 base 时注入文件基准地址，导致 `srcdoc` 中 `.` 相对 `https://shiroview.local/index.html` 解析，CSS/JS 请求到错误路径。
+2. 本地脚本文件名是 `cnm-theme...js.下载` / `cnm-app...js.下载`；宿主只按最后一个扩展名判定 MIME，`.下载` 被当成未知文件并 404。
+3. 修复 1/2 后，真实 WebView2 中控制台仍对 5 个本地资源报 `net::ERR_NAME_NOT_RESOLVED`，iframe 停在空壳 + 默认样式。进一步确认：在 `srcdoc` + `sandbox="allow-scripts"` 的 opaque origin iframe 内，本地资源请求**未经过**宿主 `WebResourceRequested`，直接进入 DNS；相同 URL 由主界面 `fetch()` 请求时正常。旧第 8 轮 HTML 预览测试此前通过，是因为测试资源已存在于正式用户数据目录的 WebView2 缓存；换隔离用户数据后旧夹具的外部 CSS/JS 同样失败。证据：`probe8.log`、`probe9.log`、`timing.log`、`old-html-test.log`。
+
+### 修复
+
+- HTML 预览改用独立预览源 `https://preview.shiroview.local`：宿主新增该源的 `WebResourceRequested` 过滤器，只提供 `/frame` 引导页与 `/doc/...` 资源，其余路径 404。
+- iframe 加载 `/frame`，沙箱为 `allow-scripts allow-same-origin`；预览源与主界面源（`https://shiroview.local`）不同，页面脚本不能访问宿主 DOM，但可获得正常的同源资源、CSSOM、localStorage 与模块脚本能力。
+- 引导页收到父页面 `shiroview-html-preview-render` 消息后执行 `document.write` 写入当前 HTML；每次渲染以新的 `?render=N` 重载引导页，保留对未保存源码的即时预览。
+- 预览前只读取首个带 `href` 的 base：绝对 base 保留作者意图；相对 base 按真实文件位置重算并注入最前，避免 `<base href=".">` 错位。
+- 宿主对 `.下载` 后缀使用内层扩展名判定 MIME（例如 `.js.下载` → `text/javascript`），文件仍从原受限目录读取。
+- 版本统一为 `0.5.1`；开发文档更新了预览源与沙箱边界说明。
+
+### 验证结果
+
+- 真实 CNM 文件预览与合成夹具测试 `test-html-preview-saved-round11.mjs` **13/13** 通过：预览源、沙箱、标题、正文、CSS 应用（764 条规则、背景 `rgb(246, 244, 238)`）、localStorage、父页面不可访问、本地 CSS/JS 无网络错误；合成夹具覆盖 `<base href=".">`、`总览 · 测试_files/app.js.下载`、脚本修改 DOM 与存储。日志：`verification/cnm-preview-round11/saved-preview-test.log`；截图：`verification/cnm-preview-round11/cnm-fixed-preview.png`。
+- 与 Edge 无头浏览器打开同一本地文件对照：标题 `CNM-API · Compute Network Matrix API`、正文（登录/注册/Compute Network Matrix API 等）与背景色一致；浏览器截图 `verification/cnm-preview-round11/browser.png`。保存页原本不存在的 beacon 无扩展名文件、根路径 `mark.svg`（浏览器同样破图）与线上 `/api/v1/settings/public` 仍有 404，不影响布局。
+- 更新后的第 8 轮 HTML 预览回归 `test-html-preview.mjs` **18/18** 通过（沙箱与预览源预期同步；仍验证相对 CSS/JS/SVG 加载、`baseURI`、父页面不可访问、hash 锚点、切换源码与未保存编辑预览）。日志：`verification/cnm-preview-round11/old-html-test3.log`。
+- `pnpm run typecheck` 通过；最终 0.5.1 构建、静态检查、偏好设置回归和版本检查见下方最终结果。
+- 未执行管理员 UAC 安装/卸载与安装后的 Explorer 视觉确认。
+
+### 证据
+
+- 日志：`verification/cnm-preview-round11/`（`probe.log`、`probe2.log`、`probe3.log`、`probe4.log`、`probe5b.log`、`probe7.log`、`probe8.log`、`probe9.log`、`timing.log`、`saved-preview-test.log`、`old-html-test3.log`）
+- 截图：`verification/cnm-preview-round11/browser.png`、`current-preview.png`、`cnm-fixed-preview.png`
+- 测试脚本：`verification/scripts/test-html-preview-saved-round11.mjs`、`test-html-preview.mjs`
+- 归因记录：`verification/errors/2026-12-31-cnm-html-preview.md`、`2026-12-31-cnm-preview-probe-typo.md`
+
+### 最终结果（0.5.1）
+
+- `pnpm run typecheck` 通过；完整执行 `.\build.ps1 -Configuration Release -Installer` 通过，生成 `out\installer\ShiroView-0.5.1-Setup.exe`。
+- 静态检查全部通过（版本 0.5.1、独立预览源、`/frame` 与 `/doc/` 预览路由、base 重算、`.下载` MIME、相关测试与证据，以及既有的 102 扩展名/图标约束）；日志：`verification/round11/static.log`。
+- 偏好设置回归仍为 **27/27**；HTML 预览保存页测试 **13/13**；旧 HTML 预览回归 **18/18**；版本检查 `ShiroView 0.5.1`、无页面错误。日志：`verification/round11/preferences.log`、`verification/cnm-preview-round11/saved-preview-test.log`、`verification/cnm-preview-round11/old-html-test3.log`、`verification/round11/version.log`。
+- 本轮未重跑 EPUB 阅读器与 Shell 图标的真实测试（它们不在本次 HTML 预览改动路径上）；上一轮 0.5.0 结果仍见第十轮记录。
