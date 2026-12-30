@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$appVersion = '0.2.0'
+$appVersion = '0.3.0'
 $webViewVersion = '1.0.4402.50'
 $webViewFolder = Join-Path $root "packages\Microsoft.Web.WebView2.$webViewVersion"
 $webProject = Join-Path $root 'src\web'

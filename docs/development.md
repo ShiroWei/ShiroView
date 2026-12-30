@@ -34,7 +34,7 @@
 2. 运行 `pnpm install --frozen-lockfile` 与 `pnpm run build`，生成 `src/web/dist/index.html`；
 3. 调用 MSBuild 构建 `src/ShiroView.vcxproj`，把前端和图标嵌入资源；
 4. 输出 `out\x64\Release\ShiroView.exe`；
-5. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.2.0-Setup.exe`。
+5. 指定 `-Installer` 时调用 Inno Setup 编译 `installer/ShiroView.iss`，输出 `out\installer\ShiroView-0.3.0-Setup.exe`。
 
 可选参数：
 
@@ -72,12 +72,13 @@ pnpm run icon
 
 ## 架构
 
-- **原生层**：C++20 / Win32 / WebView2 SDK。负责窗口、标题栏、系统对话框、文件读取、编码探测与转换、原子保存，以及通过 `WebResourceRequested` 提供内嵌前端、Markdown 相对路径图片和 PDF/EPUB 阅读资源。
+- **原生层**：C++20 / Win32 / WebView2 SDK。负责窗口、标题栏、系统对话框、文件读取、编码探测与转换、原子保存，以及通过 `WebResourceRequested` 提供内嵌前端、Markdown 相对路径图片、PDF/EPUB 阅读资源和 HTML 预览的本地静态资源。
 - **前端**：TypeScript + Vite + CodeMirror 6 + epub.js。每个文本标签页持有独立 `EditorView`；前端打包为单个内嵌 HTML 文件，直接复用系统的 WebView2 运行时。
 - **Markdown 双模式**：实时预览和源码模式编辑同一个 CodeMirror 文档。行内元素由 `ViewPlugin` 装饰；顶层代码块与表格由 `StateField` 渲染为 block widget；切换模式只重配 compartment，不重建文档，因此光标和撤销历史保留。
 - **保存保真**：保存直接取当前文档文本写回，不做 Markdown → HTML → Markdown 的往返转换。代码卡片、表格和原始 HTML 是显示层，不修改源文本。
 - **原始 HTML**：单行 `HTMLBlock` 经 allowlist 清洗后渲染为 DOM；`<div align="...">` 容器通过全文档扫描为内部行应用居中对齐；行内 `HTMLTag` 隐藏并应用对应样式。`<script>`、`<style>`、`<iframe>`、表单控件、`on*` 事件属性和 `style` 会被移除。
 - **图片**：Markdown 图片和 HTML `<img>` 共用相对路径、远程 URL 与本地 `/doc/` 解析；支持 HTML `width`/`height`，加载失败显示 `alt` 回退。
+- **HTML 预览**：`.html`、`.htm`、`.xhtml` 默认打开网页预览，`Ctrl+Shift+M` 在预览与源码之间切换；预览用 `srcdoc` 渲染当前编辑器内容，注入指向打开文件位置的 `<base>`，因此在未保存修改上也能加载相对路径的 CSS、经典脚本、图片、字体和音视频。iframe 使用 `sandbox="allow-scripts"` 隔离，页面脚本不能访问宿主 DOM；切换回源码会移除 iframe 并停止页面脚本。
 - **PDF 与 EPUB**：宿主把 PDF/EPUB 作为只读文档返回 `/doc/` 资源 URL；PDF 在前端取回为 Blob 后交给 WebView2 内置 PDF 查看器；EPUB 由 epub.js 解析为只读分页阅读器，提供目录、上一页和下一页，书内脚本被禁用。
 - **编码与保存**：读取时检测 BOM、UTF-8、UTF-16 和 ANSI/GB18030 回退；保存时按标签的编码、BOM 和换行设置重新编码，使用同目录临时文件、`FlushFileBuffers` 和 `MoveFileExW(REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`。
 
@@ -92,7 +93,7 @@ pnpm run icon
 | 切换标签页 | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
 | 撤销 / 重做 | `Ctrl+Z` / `Ctrl+Y` |
 | 查找 / 替换 | `Ctrl+F` / `Ctrl+H` |
-| 实时预览 / 源码模式 | `Ctrl+Shift+M` |
+| 预览 / 源码模式（Markdown、HTML） | `Ctrl+Shift+M` |
 | 自动换行 | `Alt+Z` |
 | 显示 / 隐藏大纲 | `Ctrl+Shift+O` |
 | 切换主题 | `Ctrl+Shift+T` |
@@ -116,6 +117,7 @@ pnpm run icon
 
 - PDF 阅读依赖 WebView2 Runtime 的内置 PDF 查看器；EPUB 阅读器基于 epub.js，当前只读，禁用书内脚本，尚未对加密/DRM 电子书和全部 EPUB 3.3 特性做完整验证；CSV、Office 和音视频尚未支持；TIFF、HEIC、PSD、JPEG XL 等需要额外解码器的图片格式尚未适配。
 - SVG 以图片预览打开，暂不提供源码编辑切换。
+- HTML 预览默认只读，需切到源码编辑；预览会为当前未保存内容重建页面。沙箱只授予脚本执行权限，不授予同源权限，因此依赖同源存储、本地 `fetch`/XHR、ES 模块加载、表单提交或弹窗的页面行为可能受限；需要服务器的页面不等同于浏览器中的完整行为。
 - 新增的独立语言高亮复用已打包的 CodeMirror legacy modes，未新增 PHP、CMake、LaTeX 等语法包。
 - Markdown 代码块和表格的卡片渲染只处理顶层块，嵌套在引用或列表中的块回退为源码样式；表格暂不支持直接编辑单元格。
 - 原始 HTML 的块级渲染只处理单行块；跨多行、无空行分隔的 HTML 块仍显示源码。复杂 HTML 块标签会被展开为子内容，HTML `<a>` 只显示文本与 `title`，不触发导航。

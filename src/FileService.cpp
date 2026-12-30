@@ -320,6 +320,41 @@ bool BookMimeForExtension(const std::string& extension, std::string& mime)
     return true;
 }
 
+bool WebAssetMimeForExtension(const std::string& extension, std::string& mime)
+{
+    if (extension == ".html" || extension == ".htm" || extension == ".xhtml")
+        mime = "text/html";
+    else if (extension == ".css")
+        mime = "text/css; charset=utf-8";
+    else if (extension == ".js" || extension == ".mjs" || extension == ".cjs")
+        mime = "text/javascript; charset=utf-8";
+    else if (extension == ".json")
+        mime = "application/json; charset=utf-8";
+    else if (extension == ".woff2")
+        mime = "font/woff2";
+    else if (extension == ".woff")
+        mime = "font/woff";
+    else if (extension == ".ttf")
+        mime = "font/ttf";
+    else if (extension == ".otf")
+        mime = "font/otf";
+    else if (extension == ".eot")
+        mime = "application/vnd.ms-fontobject";
+    else if (extension == ".mp4")
+        mime = "video/mp4";
+    else if (extension == ".webm")
+        mime = "video/webm";
+    else if (extension == ".mp3")
+        mime = "audio/mpeg";
+    else if (extension == ".wav")
+        mime = "audio/wav";
+    else if (extension == ".ogg")
+        mime = "audio/ogg";
+    else
+        return false;
+    return true;
+}
+
 bool IsImagePath(const std::filesystem::path& path)
 {
     std::string mime;
