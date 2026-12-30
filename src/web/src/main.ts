@@ -1,4 +1,6 @@
 import { EditorView, type ViewUpdate } from '@codemirror/view';
+import ePub from 'epubjs';
+import type { Book, NavItem } from 'epubjs';
 import { ShiroEditor } from './editor';
 import { HostError, callHost, initHost, onHostEvent, postHost } from './host';
 import { brandMark, fileIcon, languageColor, svgIcon } from './icons';
@@ -76,6 +78,7 @@ const THEME_KEY = 'shiroview.theme';
 const FONT_KEY = 'shiroview.fontSize';
 const OUTLINE_KEY = 'shiroview.outline';
 const WEB_ORIGIN = 'https://shiroview.local';
+const APP_VERSION = '0.2.0';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -1253,6 +1256,265 @@ class ShiroViewApp {
     return tab;
   }
 
+  private localDocumentUrl(dirToken: string | null | undefined, name: string): string {
+    return `${WEB_ORIGIN}/doc/${encodeURIComponent(dirToken ?? '')}/${encodeURIComponent(name)}`;
+  }
+
+  private createBookTab(
+    data: OpenedFile, id: string, name: string, path: string, kind: 'pdf' | 'epub', pane: HTMLElement,
+  ): Tab {
+    return {
+      id,
+      path,
+      name,
+      kind,
+      language: kind,
+      markdownRich: false,
+      wrap: false,
+      encoding: 'utf-8',
+      bom: false,
+      eol: 'crlf',
+      encodingLabel: '',
+      dirToken: data.dirToken ?? null,
+      editor: null,
+      pane,
+      dirty: false,
+      savedDoc: null,
+      savedMeta: '',
+      book: {
+        size: data.size ?? 0,
+        mime: data.mime ?? (kind === 'pdf' ? 'application/pdf' : 'application/epub+zip'),
+      },
+      words: 0,
+      chars: 0,
+      lines: 0,
+    };
+  }
+
+  private createPdfTab(data: OpenedFile, id: string, name: string, path: string): Tab {
+    const pane = el('div', 'tab-pane book-pane-wrap');
+    pane.dataset.tabId = id;
+    pane.hidden = true;
+    pane.append(el('div', 'book-loading', '正在加载 PDF…'));
+    this.editorsEl.append(pane);
+    const tab = this.createBookTab(data, id, name, path, 'pdf', pane);
+
+    let disposed = false;
+    let objectUrl: string | null = null;
+    tab.dispose = () => {
+      disposed = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+    };
+
+    const showError = (message: string) => {
+      const error = el('div', 'book-error');
+      error.append(el('strong', 'book-error-title', '无法打开 PDF'), el('p', 'book-error-text', message));
+      pane.replaceChildren(error);
+    };
+
+    void (async () => {
+      try {
+        const response = await fetch(this.localDocumentUrl(data.dirToken, name));
+        if (!response.ok)
+          throw new Error(`资源请求失败（${response.status}）`);
+        const blob = await response.blob();
+        if (disposed)
+          return;
+        objectUrl = URL.createObjectURL(blob);
+        const frame = document.createElement('iframe');
+        frame.className = 'pdf-frame';
+        frame.title = name;
+        frame.src = objectUrl;
+        pane.replaceChildren(frame);
+      } catch (error) {
+        if (!disposed)
+          showError(errorMessage(error));
+      }
+    })();
+
+    return tab;
+  }
+
+  private createEpubTab(data: OpenedFile, id: string, name: string, path: string): Tab {
+    const pane = el('div', 'tab-pane book-pane-wrap');
+    pane.dataset.tabId = id;
+    pane.hidden = true;
+
+    const toolbar = el('div', 'book-toolbar');
+    const tocButton = el('button', 'book-tool', '目录');
+    tocButton.type = 'button';
+    tocButton.title = '显示目录';
+    const prevButton = el('button', 'book-tool', '上一页');
+    prevButton.type = 'button';
+    const nextButton = el('button', 'book-tool', '下一页');
+    nextButton.type = 'button';
+    tocButton.disabled = true;
+    prevButton.disabled = true;
+    nextButton.disabled = true;
+    const chapterLabel = el('span', 'book-label', '正在加载 EPUB…');
+    toolbar.append(tocButton, prevButton, nextButton, chapterLabel);
+
+    const body = el('div', 'epub-body');
+    const tocPanel = el('div', 'epub-toc');
+    tocPanel.hidden = true;
+    const reader = el('div', 'epub-reader');
+    reader.append(el('div', 'book-loading', '正在加载 EPUB…'));
+    body.append(tocPanel, reader);
+    pane.append(toolbar, body);
+    this.editorsEl.append(pane);
+    const tab = this.createBookTab(data, id, name, path, 'epub', pane);
+
+    let disposed = false;
+    let loadedBook: Book | null = null;
+    tab.dispose = () => {
+      disposed = true;
+      loadedBook?.destroy();
+      loadedBook = null;
+      tab.book = undefined;
+    };
+
+    const showError = (message: string) => {
+      if (tab.book)
+        tab.book.chapter = '打开失败';
+      chapterLabel.textContent = '打开失败';
+      chapterLabel.title = message;
+      tocButton.disabled = true;
+      prevButton.disabled = true;
+      nextButton.disabled = true;
+      tocPanel.hidden = true;
+      const error = el('div', 'book-error');
+      error.append(el('strong', 'book-error-title', '无法打开 EPUB'), el('p', 'book-error-text', message));
+      reader.replaceChildren(error);
+      if (this.activeId === tab.id)
+        this.refreshStatus();
+    };
+
+    void (async () => {
+      try {
+        const response = await fetch(this.localDocumentUrl(data.dirToken, name));
+        if (!response.ok)
+          throw new Error(`资源请求失败（${response.status}）`);
+        const book = ePub(await response.arrayBuffer());
+        loadedBook = book;
+        if (disposed) {
+          book.destroy();
+          loadedBook = null;
+          return;
+        }
+
+        const rendition = book.renderTo(reader, {
+          width: '100%',
+          height: '100%',
+          flow: 'paginated',
+          spread: 'auto',
+          allowScriptedContent: false,
+        });
+        const tocEntries: Array<{ label: string; href: string; depth: number }> = [];
+        try {
+          const navigation = await book.loaded.navigation;
+          const collect = (items: NavItem[], depth: number): void => {
+            for (const item of items) {
+              tocEntries.push({ label: item.label.trim() || item.href, href: item.href, depth });
+              if (item.subitems?.length)
+                collect(item.subitems, depth + 1);
+            }
+          };
+          collect(navigation.toc ?? [], 0);
+        } catch {
+          // A missing or malformed navigation document must not prevent reading.
+        }
+
+        const hrefBase = (href: string): string => href.split('#')[0].split('/').pop() ?? href;
+        const labelForHref = (href: string | undefined): string => {
+          if (!href)
+            return '';
+          const clean = href.split('#')[0];
+          const base = hrefBase(clean);
+          const match = tocEntries.find((entry) => {
+            const entryClean = entry.href.split('#')[0];
+            return entryClean === clean || hrefBase(entryClean) === base;
+          });
+          return match?.label ?? base;
+        };
+        const updateChapter = (href: string | undefined) => {
+          if (!href)
+            return;
+          const label = labelForHref(href);
+          if (!label)
+            return;
+          chapterLabel.textContent = label;
+          if (tab.book) {
+            tab.book.chapter = label;
+            if (this.activeId === tab.id)
+              this.refreshStatus();
+          }
+        };
+
+        rendition.on('relocated', (location: { start?: { href?: string } }) => {
+          updateChapter(location.start?.href);
+        });
+
+        for (const entry of tocEntries) {
+          const button = el('button', 'book-toc-item', entry.label);
+          button.type = 'button';
+          button.title = entry.label;
+          button.style.paddingLeft = `${12 + entry.depth * 14}px`;
+          button.addEventListener('click', () => {
+            tocPanel.hidden = true;
+            tocButton.classList.remove('is-active');
+            void rendition.display(entry.href).catch((error) => this.toast(errorMessage(error), 'error', 3000));
+          });
+          tocPanel.append(button);
+        }
+        if (tocEntries.length === 0) {
+          tocButton.disabled = true;
+          tocPanel.append(el('div', 'book-toc-empty', '这本书没有可用目录。'));
+        }
+        else {
+          tocButton.disabled = false;
+        }
+
+        tocButton.addEventListener('click', () => {
+          tocPanel.hidden = !tocPanel.hidden;
+          tocButton.classList.toggle('is-active', !tocPanel.hidden);
+        });
+        prevButton.addEventListener('click', () => {
+          void rendition.prev().catch(() => {});
+        });
+        nextButton.addEventListener('click', () => {
+          void rendition.next().catch(() => {});
+        });
+
+        await rendition.display();
+        if (disposed) {
+          book.destroy();
+          loadedBook = null;
+          return;
+        }
+        reader.querySelector('.book-loading')?.remove();
+        prevButton.disabled = false;
+        nextButton.disabled = false;
+        try {
+          const current = (await rendition.currentLocation()) as { href?: string; start?: { href?: string } };
+          updateChapter(current.start?.href ?? current.href);
+        } catch {
+          // The relocated event will provide the same information.
+        }
+      } catch (error) {
+        if (!disposed) {
+          loadedBook?.destroy();
+          loadedBook = null;
+          showError(errorMessage(error));
+        }
+      }
+    })();
+
+    return tab;
+  }
+
   private async openPath(path: string, focus = true): Promise<Tab | null> {
     const lower = path.toLowerCase();
     const existing = this.tabs.find((tab) => tab.path && tab.path.toLowerCase() === lower);
@@ -1269,9 +1531,15 @@ class ShiroViewApp {
       return null;
     }
 
-    const tab = data.kind === 'image'
-      ? this.createImageTab(data, data.id, data.name, data.path)
-      : this.createTextTab(data, data.id, data.name, data.path);
+    let tab: Tab;
+    if (data.kind === 'image')
+      tab = this.createImageTab(data, data.id, data.name, data.path);
+    else if (data.kind === 'pdf')
+      tab = this.createPdfTab(data, data.id, data.name, data.path);
+    else if (data.kind === 'epub')
+      tab = this.createEpubTab(data, data.id, data.name, data.path);
+    else
+      tab = this.createTextTab(data, data.id, data.name, data.path);
     this.tabs.push(tab);
     this.addRecent(data.path, data.name);
     this.updateLayoutVisibility();
@@ -1413,6 +1681,8 @@ class ShiroViewApp {
       this.outlineTimer = null;
     }
     const wasActive = tab.id === this.activeId;
+    tab.dispose?.();
+    tab.dispose = undefined;
     tab.editor?.destroy();
     tab.editor = null;
     tab.pane.remove();
@@ -1784,7 +2054,19 @@ class ShiroViewApp {
     const tab = this.activeTab();
     if (!tab) {
       this.statusLeft.append(el('span', 'status-muted', '就绪'));
-      this.statusRight.append(el('span', 'status-muted', 'ShiroView 0.1.0'));
+      this.statusRight.append(el('span', 'status-muted', `ShiroView ${APP_VERSION}`));
+      return;
+    }
+
+    if ((tab.kind === 'pdf' || tab.kind === 'epub') && tab.book) {
+      this.statusLeft.append(el('span', 'status-mode-label', tab.kind === 'pdf' ? 'PDF 阅读' : 'EPUB 阅读'));
+      if (tab.book.chapter)
+        this.statusLeft.append(el('span', 'status-cursor', tab.book.chapter));
+      this.statusRight.append(el('span', 'status-stat', formatBytes(tab.book.size)));
+      const language = el('span', 'status-language', languageLabel(tab.language));
+      language.style.color = languageColor(tab.language);
+      this.statusRight.append(language);
+      this.statusRight.append(el('span', 'status-muted', tab.book.mime));
       return;
     }
 
@@ -2383,7 +2665,7 @@ class ShiroViewApp {
     logo.innerHTML = brandMark(64);
     const text = el('div', 'about-text');
     text.append(el('h3', 'about-name', 'ShiroView'));
-    text.append(el('p', 'about-version', '版本 0.1.0'));
+    text.append(el('p', 'about-version', `版本 ${APP_VERSION}`));
     text.append(el('p', 'about-tagline', '快速、轻盈的文件查看与编辑工具。'));
     text.append(el('p', 'about-tech', 'C++20 · Win32 · WebView2 · CodeMirror 6'));
     body.append(logo, text);

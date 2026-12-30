@@ -76,9 +76,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## EPUB.js 与 EPUB 阅读依赖
+
+ShiroView 的 EPUB 阅读器打包了 epub.js 0.3.93（BSD-2-Clause，Copyright (c) 2013, FuturePress）及其运行时依赖：
+
+- MIT：`@xmldom/xmldom` 0.7.13、`core-js` 3.52.0、`core-util-is` 1.0.3、`es6-iterator` 2.0.3、`immediate` 3.0.6、`isarray` 1.0.0、`jszip` 3.10.2（按 MIT 选项使用）、`lie` 3.1.1、`lodash` 4.18.1、`marks-pane` 1.0.9、`path-webpack` 0.0.3、`process-nextick-args` 2.0.1、`readable-stream` 2.3.8、`safe-buffer` 5.1.2、`setimmediate` 1.0.5、`string_decoder` 1.1.1、`util-deprecate` 1.0.2
+- ISC：`d` 1.0.2、`es5-ext` 0.10.64、`es6-symbol` 3.1.4、`esniff` 2.0.1、`event-emitter` 0.3.7、`ext` 1.7.0、`inherits` 2.0.4、`next-tick` 1.1.0、`type` 2.7.3
+- Apache-2.0：`localforage` 1.10.0
+- MIT AND Zlib：`pako` 1.0.11
+
+epub.js 的 BSD-2-Clause 许可原文见 [third_party/epubjs/LICENSE.txt](third_party/epubjs/LICENSE.txt)，localforage 的 Apache-2.0 原文见 [third_party/localforage/LICENSE.txt](third_party/localforage/LICENSE.txt)。上述 MIT 包适用本文件前部的 MIT 许可文本。
+
 ## Inno Setup（安装包）
 
-- 安装包 `ShiroView-0.1.0-Setup.exe` 使用 Inno Setup 7.1.1 构建，安装程序包含 Inno Setup 的安装引擎。
+- 安装包 `ShiroView-0.2.0-Setup.exe` 使用 Inno Setup 7.1.1 构建，安装程序包含 Inno Setup 的安装引擎。
 - Copyright (C) 1997-2026 Jordan Russell；Portions Copyright (C) 2000-2026 Martijn Laan。保留所有权利。
 - 许可全文见 [third_party/inno/LICENSE.txt](third_party/inno/LICENSE.txt)；项目地址：<https://jrsoftware.org/isinfo.php>。
 

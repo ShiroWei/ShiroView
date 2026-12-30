@@ -6,6 +6,7 @@ import cssFileIcon from './assets/file-icons/css.png';
 import dartFileIcon from './assets/file-icons/dart.png';
 import diffFileIcon from './assets/file-icons/diff.png';
 import dockerfileFileIcon from './assets/file-icons/dockerfile.png';
+import epubFileIcon from './assets/file-icons/epub.png';
 import goFileIcon from './assets/file-icons/go.png';
 import htmlFileIcon from './assets/file-icons/html.png';
 import imageFileIcon from './assets/file-icons/image.png';
@@ -15,6 +16,7 @@ import jsonFileIcon from './assets/file-icons/json.png';
 import kotlinFileIcon from './assets/file-icons/kotlin.png';
 import luaFileIcon from './assets/file-icons/lua.png';
 import markdownFileIcon from './assets/file-icons/markdown.png';
+import pdfFileIcon from './assets/file-icons/pdf.png';
 import perlFileIcon from './assets/file-icons/perl.png';
 import powershellFileIcon from './assets/file-icons/powershell.png';
 import pythonFileIcon from './assets/file-icons/python.png';
@@ -86,7 +88,7 @@ export function brandMark(size = 20, className = ''): string {
 }
 
 export const FILE_ICON_IDS = [
-  'markdown', 'text', 'image', 'code', 'json', 'yaml', 'toml', 'html', 'css', 'xml',
+  'markdown', 'text', 'image', 'code', 'pdf', 'epub', 'json', 'yaml', 'toml', 'html', 'css', 'xml',
   'javascript', 'typescript', 'python', 'rust', 'cpp', 'csharp', 'java', 'kotlin', 'scala', 'dart',
   'go', 'ruby', 'swift', 'lua', 'perl', 'r', 'shell', 'powershell', 'sql', 'diff', 'dockerfile',
 ] as const;
@@ -98,6 +100,8 @@ const FILE_ICON_URLS: Record<FileIconId, string> = {
   text: textFileIcon,
   image: imageFileIcon,
   code: codeFileIcon,
+  pdf: pdfFileIcon,
+  epub: epubFileIcon,
   json: jsonFileIcon,
   yaml: yamlFileIcon,
   toml: tomlFileIcon,
@@ -131,6 +135,8 @@ const LANGUAGE_FILE_ICONS: Record<string, FileIconId> = {
   markdown: 'markdown',
   text: 'text',
   image: 'image',
+  pdf: 'pdf',
+  epub: 'epub',
   json: 'json',
   yaml: 'yaml',
   toml: 'toml',
@@ -232,6 +238,10 @@ export function languageColor(language: string): string {
       return '#b8c7d9';
     case 'dockerfile':
       return '#5aa7ff';
+    case 'pdf':
+      return '#ff7a7a';
+    case 'epub':
+      return '#8c9eff';
     case 'image':
       return '#a8b3c4';
     default:
