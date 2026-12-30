@@ -1,7 +1,9 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30
-验证对象：ShiroView 0.1.0，`feat/first-preview` 分支上的首个可运行版本
+验证对象：ShiroView 0.1.0，首轮 `feat/first-preview` 与第二轮 `feat/markdown-blocks-and-installer`
+
+> 本文件前半部分保留第一轮验证记录；第二轮（Markdown 块渲染修复与 Windows 安装包）的记录见文末“第二轮验证”。
 
 ## 环境
 
@@ -101,3 +103,81 @@ warm user-data: cdp=486ms editorReady=879ms
 - 测试脚本与运行脚本存档：`verification/scripts/`（本地任务记录，不随仓库提交）
 - 应用截图：`docs/screenshots/`
 - 图标源图与成品：`docs/icon-source.png`、`docs/icon.png`、`src/ShiroView.ico`
+
+## 第二轮验证：Markdown 块渲染与 Windows 安装包（2026-12-30）
+
+第二轮针对用户反馈的两个 Markdown 问题和“安装包 + Windows 打开方式”的需求执行。被测分支：`feat/markdown-blocks-and-installer`。
+
+### 环境增量
+
+- Inno Setup 7.1.1（`ISCC.exe`，安装到 `%LOCALAPPDATA%\Programs\Inno Setup 7` 用于构建）
+- 安装/卸载通过 Inno Setup 静默模式真实执行；Windows 设置使用真实桌面会话打开并截图
+- 其余环境同第一轮
+
+### 构建
+
+| 检查 | 结果 |
+| --- | --- |
+| `.\build.ps1 -Configuration Release -Installer`（完整前端 + 原生 + Inno Setup） | 通过 |
+| Web 单文件产物 | `dist/index.html`，约 1.19 MB（gzip 约 462 KB） |
+| 原生程序 | `out\x64\Release\ShiroView.exe` |
+| 安装包 | `out\installer\ShiroView-0.1.0-Setup.exe`，约 6.7 MB |
+| 从构建产物安装后的 exe | SHA-256 与 `out\x64\Release\ShiroView.exe` 一致；可由安装目录正常打开示例 Markdown |
+
+### 新增功能验证
+
+测试驱动真实 Release 应用（`SHIROVIEW_DEBUG_PORT` + Playwright/CDP）；测试脚本和输出保存在本地 `verification/`。
+
+| 范围 | 通过的断言 | 关键证据 |
+| --- | --- | --- |
+| 代码块卡片、表格、复制、高亮、编辑/退出、模式切换 | 23/23 | `blocks.md` 渲染为 3 个代码卡片和 1 个真实 `<table>`；TS/Python 卡片包含语法 token；复制按钮触发宿主剪贴板并显示“已复制”；可选中文本与卡片文案一致；点击“编辑”恢复源码并显示围栏，点击外部恢复卡片；原表格 5 行源码 `.cm-md-table-line` 变为 0；表头、2 行数据、左/中/右对齐、`strong`/`code`/`del`/链接文本均正确；源码模式隐藏块卡片，回到实时预览恢复 |
+| 13 种围栏语言高亮 | 29/29 | bash、java、csharp、go、sql、powershell、yaml、dockerfile、diff、kotlin、swift、ruby、lua 的 13 个卡片全部渲染且每个都有 `tok-*` span；所有卡片文本不含围栏标记 |
+| 代码块内真实编辑 + 撤销 | 4/4 | 点击“编辑”后在代码块中按 Enter 输入 `// edit-check`，退出后卡片包含该行且不含围栏；撤销后卡片恢复原始两行代码 |
+| 复制按钮剪贴板 | 人工核对 | 在真实应用中点击 TS 代码卡片“复制”，用 `Get-Clipboard -Raw` 读取到 `const answer: number = 42;\nconsole.log('hello' as string);`，不含 ``` |
+| 第一轮 9 组回归 | 85/85 | 编辑/字节级保存 11/11、编码 13/13、查找替换/大纲 9/9、菜单 16/16、关闭/最大化 10/10、PDF/二进制 8/8、另存为语言重识别 10/10、剪贴板 4/4、`WM_CLOSE` 4/4 |
+| 第二轮合计 | 141/141 | 新增 56 条 + 回归 85 条 |
+
+### 安装包真实安装 / 卸载验证
+
+| 步骤 | 结果 |
+| --- | --- |
+| 以 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS="associations,contextmenu,desktopicon"` 静默安装 | 退出码 0；无管理员权限；安装到 `%LOCALAPPDATA%\Programs\ShiroView` |
+| 安装文件 | `ShiroView.exe`、`README.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`docs/`、`samples/`、`third_party/webview2/`、`third_party/inno/`、卸载程序 |
+| 快捷方式 | 开始菜单 `ShiroView.lnk`、`ShiroView 默认应用设置.lnk`；桌面 `ShiroView.lnk`；卸载后全部移除，原有 `ShiroLauncher.lnk` 未受影响 |
+| ProgID | `HKCU\Software\Classes\ShiroView.Document` 默认值为 `ShiroView`，含图标与 `"%1"` 打开命令；卸载后移除 |
+| “打开方式”注册 | `HKCU\Software\Classes\Applications\ShiroView.exe\SupportedTypes` 包含 49 个扩展名；FriendlyAppName、DefaultIcon、open command 均存在；卸载后整个 `Applications\ShiroView.exe` 树移除 |
+| 默认应用注册 | `Software\RegisteredApplications` 的 `ShiroView` 指向 `Software\ShiroView\Capabilities`；`Capabilities\FileAssociations` 包含 49 个扩展名；卸载后相应键/值移除 |
+| 右键菜单 | `HKCU\Software\Classes\*\shell\ShiroView` 默认文案“用 ShiroView 打开”，图标与命令正确；卸载后移除 |
+| 启动命令与卸载项 | `App Paths\ShiroView.exe` 正确；开始菜单/应用列表的卸载项指向 `unins000.exe`；卸载后移除 |
+| 默认应用设置入口 | 执行 `ShiroView.exe --open-default-apps` 后该进程退出 0、无残留 ShiroView 进程；Windows 设置启动并停在“应用 > 默认应用”列表，列表中显示 ShiroView 与应用图标（本地截图 `verification/default-apps-settings.png`） |
+| 安装后的应用 | 从安装目录启动可打开示例 `samples\README.md`，窗口标题为 `README.md - ShiroView` |
+| 静默卸载 | 退出码 0；安装目录、快捷方式、ProgID、Applications、RegisteredApplications、Capabilities、右键菜单、App Paths、卸载项全部移除 |
+
+### 行为边界与未完成自动化
+
+- 为遵守 Windows 10/11 的默认应用保护策略，安装器**不静默修改**用户默认程序；它把 ShiroView 注册进“打开方式”与默认应用列表，并在完成页提供打开“默认应用设置”的选项。最终把 `.md` 设为默认仍需用户在设置列表中点击 ShiroView 并确认。
+- `ms-settings:defaultapps?registeredAppUser=ShiroView` 在本机实际落在“默认应用”列表；ShiroView 已在列表中出现，但未定位到应用详情子页。用户点击 ShiroView 即可继续设置。
+- “打开方式”对话框的候选列表未完成可靠的 UI 自动化核对：使用 `rundll32 shell32.dll,OpenAs_RunDLL` 能启动标题为“选取应用”的 `OpenWith.exe` 进程，但截图与 UI Automation 未能读取该窗口内容。注册表结构（Applications\SupportedTypes + ProgID + Capabilities）和默认应用列表已实际验证。
+- 安装包图形向导未逐页自动点击验证；中文语言文件与 Inno Setup 编译通过，静默安装/卸载流程已完整执行。
+- 安装包未签名，可能触发 SmartScreen；“未知发布者”提示在取得代码签名证书前属于预期行为。
+- 代码块/表格的卡片渲染目前只处理顶层块：嵌套在引用或列表中的代码块/表格回退为源码样式。块级预扫描只处理文档 ≤ 4 MB；超过后同样回退为源码样式（行内 Markdown 装饰仍工作）。
+
+### 已修复问题（第二轮）
+
+- **围栏代码块无法直接复制、缺少高亮；表格不渲染**：
+  - 原始证据与归因：`verification/errors/2026-12-30-markdown-blocks.md`、`verification/errors/2026-12-30-markdown-block-evidence/`
+  - 修复：用 `StateField` 承载块级 widget，代码卡片用 `@lezer/highlight` 直接高亮并增加复制/编辑按钮；表格渲染为真实 `<table>`；扩展围栏语言映射；保留“同一份源码”的编辑/保存模型。
+- **安装包首次构建时扩展名注册表路径丢失反斜杠**：
+  - 首次安装后 `SupportedTypes` 查询为空、`Capabilities\FileAssociations` 未创建；根因是生成脚本在 shell 传递中把注册表路径的反斜杠吃掉，安装日志写入 `SoftwareClassesApplications...` 与 `SoftwareShiroViewCapabilities...`。
+  - 已修正全部 98 条注册表行并重新构建安装包；重装后 `SupportedTypes` 与 `Capabilities\FileAssociations` 各有 49 个值；卸载验证通过。
+  - 原始证据与归因：`verification/errors/2026-12-30-installer-registry-paths.md`。
+
+### 本地证据（第二轮）
+
+- `verification/regression-round2/`（9 组回归日志）
+- `verification/new-tests-round2/`（Markdown 代码块、语言高亮、块内编辑测试日志与复制按钮剪贴板内容）
+- `verification/install.log`、`verification/uninstall.log`（最终安装包再次静默安装/卸载）
+- `verification/default-apps-settings.png`（Windows 默认应用列表中的 ShiroView）
+- `verification/errors/2026-12-30-markdown-blocks.md`、`verification/errors/2026-12-30-markdown-block-evidence/`
+- `verification/errors/2026-12-30-installer-registry-paths.md`
+- 用户可见截图见 `docs/screenshots/`

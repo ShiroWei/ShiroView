@@ -1,15 +1,27 @@
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import type { Range } from '@codemirror/state';
-import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
+import { ensureSyntaxTree, syntaxTree, type Language } from '@codemirror/language';
+import { StateField, type Extension, type Range, type Text } from '@codemirror/state';
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from '@codemirror/view';
+import { highlightTree } from '@lezer/highlight';
 import type { SyntaxNode } from '@lezer/common';
+import { codeFenceLanguage } from './languages';
+import { shiroHighlightStyle } from './theme';
 
 export interface MarkdownPreviewOptions {
   resolveImage: (source: string, alt: string) => string | null;
+  copyText: (text: string) => Promise<boolean>;
 }
 
 const hidden = Decoration.replace({});
 const markCache = new Map<string, Decoration>();
 const lineCache = new Map<string, Decoration>();
+const MAX_BLOCK_SCAN_BYTES = 4 * 1024 * 1024;
 
 function mark(className: string): Decoration {
   let decoration = markCache.get(className);
@@ -177,27 +189,569 @@ class ImageWidget extends WidgetType {
   }
 }
 
-function buildDecorations(view: EditorView, options: MarkdownPreviewOptions): DecorationSet {
+/* --------------------------------------------------------------------------
+ * Block-level rendering (fenced code cards and Markdown tables)
+ * -------------------------------------------------------------------------- */
+
+type BlockKind = 'code' | 'table';
+type TableAlignment = 'left' | 'center' | 'right' | null;
+
+interface BlockRange {
+  kind: BlockKind;
+  from: number;
+  to: number;
+  editPos: number;
+  info: string;
+  label: string;
+  code: string;
+  raw: string;
+}
+
+interface ParsedTable {
+  header: string[];
+  alignments: TableAlignment[];
+  rows: string[][];
+}
+
+interface BlockFieldState {
+  blocks: BlockRange[];
+  activeFrom: number | null;
+  decorations: DecorationSet;
+  replaced: { from: number; to: number }[];
+}
+
+const FENCE_OPEN = /^( {0,3})(`{3,}|~{3,})(.*)$/;
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+const TABLE_BLOCK_PREFIX = /^\s*(?:>|#{1,6}\s|[-*+]\s|\d+[.)]\s)/;
+
+function isEscaped(text: string, index: number): boolean {
+  let slashes = 0;
+  for (let cursor = index - 1; cursor >= 0 && text[cursor] === '\\'; cursor--)
+    slashes++;
+  return slashes % 2 === 1;
+}
+
+function hasUnescapedPipe(text: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === '|' && !isEscaped(text, index))
+      return true;
+  }
+  return false;
+}
+
+function splitTableRow(line: string): string[] {
+  let text = line.trim();
+  if (text.startsWith('|'))
+    text = text.slice(1);
+  if (text.endsWith('|') && !isEscaped(text, text.length - 1))
+    text = text.slice(0, -1);
+  const cells: string[] = [];
+  let current = '';
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === '\\' && index + 1 < text.length && (text[index + 1] === '|' || text[index + 1] === '\\')) {
+      current += text[index + 1];
+      index++;
+      continue;
+    }
+    if (char === '|') {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function parseAlignments(cells: string[]): TableAlignment[] | null {
+  const alignments: TableAlignment[] = [];
+  for (const cell of cells) {
+    const value = cell.trim();
+    if (!/^:?-+:?$/.test(value))
+      return null;
+    if (value.startsWith(':') && value.endsWith(':'))
+      alignments.push('center');
+    else if (value.endsWith(':'))
+      alignments.push('right');
+    else if (value.startsWith(':'))
+      alignments.push('left');
+    else
+      alignments.push(null);
+  }
+  return alignments;
+}
+
+function parseTable(raw: string): ParsedTable | null {
+  const lines = raw.split('\n');
+  if (lines.length < 2)
+    return null;
+  const header = splitTableRow(lines[0]);
+  const delimiter = splitTableRow(lines[1]);
+  if (header.length === 0 || header.length !== delimiter.length)
+    return null;
+  const alignments = parseAlignments(delimiter);
+  if (!alignments)
+    return null;
+  const rows: string[][] = [];
+  for (const line of lines.slice(2)) {
+    if (!line.trim())
+      break;
+    const cells = splitTableRow(line);
+    while (cells.length < header.length)
+      cells.push('');
+    rows.push(cells.slice(0, header.length));
+  }
+  return { header, alignments, rows };
+}
+
+function scanTable(doc: Text, lineNo: number): { block: BlockRange; nextLine: number } | null {
+  if (lineNo >= doc.lines)
+    return null;
+  const headerLine = doc.line(lineNo);
+  const delimiterLine = doc.line(lineNo + 1);
+  if (!hasUnescapedPipe(headerLine.text) || !hasUnescapedPipe(delimiterLine.text))
+    return null;
+  if (TABLE_BLOCK_PREFIX.test(headerLine.text))
+    return null;
+  const headerCells = splitTableRow(headerLine.text);
+  const delimiterCells = splitTableRow(delimiterLine.text);
+  if (headerCells.length === 0 || headerCells.length !== delimiterCells.length)
+    return null;
+  if (!parseAlignments(delimiterCells))
+    return null;
+
+  let lastLineNo = lineNo + 1;
+  for (let candidate = lineNo + 2; candidate <= doc.lines; candidate++) {
+    const candidateText = doc.line(candidate).text;
+    if (!candidateText.trim() || !hasUnescapedPipe(candidateText))
+      break;
+    if (/^ {0,3}(`{3,}|~{3,})/.test(candidateText) || /^\s*>/.test(candidateText))
+      break;
+    lastLineNo = candidate;
+  }
+  const lastLine = doc.line(lastLineNo);
+  return {
+    block: {
+      kind: 'table',
+      from: headerLine.from,
+      to: lastLine.to,
+      editPos: headerLine.from,
+      info: '',
+      label: '表格',
+      code: '',
+      raw: doc.sliceString(headerLine.from, lastLine.to),
+    },
+    nextLine: lastLineNo + 1,
+  };
+}
+
+function scanBlocks(doc: Text): BlockRange[] {
+  const blocks: BlockRange[] = [];
+  if (doc.length > MAX_BLOCK_SCAN_BYTES)
+    return blocks;
+
+  let lineNo = 1;
+  while (lineNo <= doc.lines) {
+    const current = doc.line(lineNo);
+    const open = FENCE_OPEN.exec(current.text);
+    if (open && !(open[2].startsWith('`') && open[3].includes('`'))) {
+      const marker = open[2][0];
+      const markerLength = open[2].length;
+      const indent = open[1].length;
+      const info = open[3].trim();
+      let endLineNo = lineNo;
+      let closed = false;
+      for (let candidate = lineNo + 1; candidate <= doc.lines; candidate++) {
+        const close = FENCE_CLOSE.exec(doc.line(candidate).text);
+        if (close && close[1][0] === marker && close[1].length >= markerLength) {
+          endLineNo = candidate;
+          closed = true;
+          break;
+        }
+        endLineNo = candidate;
+      }
+
+      const contentStart = lineNo + 1;
+      const contentEnd = closed ? endLineNo - 1 : endLineNo;
+      const codeLines: string[] = [];
+      for (let candidate = contentStart; candidate <= contentEnd; candidate++) {
+        let text = doc.line(candidate).text;
+        let strip = 0;
+        while (strip < indent && strip < text.length && text[strip] === ' ')
+          strip++;
+        codeLines.push(text.slice(strip));
+      }
+      const endLine = doc.line(endLineNo);
+      blocks.push({
+        kind: 'code',
+        from: current.from,
+        to: endLine.to,
+        editPos: contentStart <= contentEnd ? doc.line(contentStart).from : current.to,
+        info,
+        label: info.split(/\s+/)[0] || '代码',
+        code: codeLines.join('\n'),
+        raw: doc.sliceString(current.from, endLine.to),
+      });
+      lineNo = endLineNo + 1;
+      continue;
+    }
+
+    const table = scanTable(doc, lineNo);
+    if (table) {
+      blocks.push(table.block);
+      lineNo = table.nextLine;
+      continue;
+    }
+    lineNo++;
+  }
+  return blocks;
+}
+
+function activeBlockAt(blocks: BlockRange[], head: number): BlockRange | null {
+  for (const block of blocks) {
+    if (head >= block.from && head <= block.to)
+      return block;
+  }
+  return null;
+}
+
+function appendHighlightedCode(container: HTMLElement, code: string, language: Language | null): void {
+  if (!code) {
+    container.classList.add('cm-md-code-empty');
+    container.textContent = '（空代码块）';
+    return;
+  }
+  if (!language) {
+    container.textContent = code;
+    return;
+  }
+  try {
+    const tree = language.parser.parse(code);
+    let position = 0;
+    highlightTree(tree, shiroHighlightStyle, (from, to, classes) => {
+      if (from > position)
+        container.appendChild(document.createTextNode(code.slice(position, from)));
+      const span = document.createElement('span');
+      if (classes)
+        span.className = classes;
+      span.textContent = code.slice(from, to);
+      container.appendChild(span);
+      position = to;
+    });
+    if (position < code.length)
+      container.appendChild(document.createTextNode(code.slice(position)));
+  } catch {
+    container.textContent = code;
+  }
+}
+
+const INLINE_SOURCE = '(`[^`\\n]+`|\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__|~~[^~\\n]+~~|!\\[[^\\]\\n]*\\]\\([^)\\n]+\\)|\\[[^\\]\\n]+\\]\\([^)\\n]+\\)|\\*[^*\\n]+\\*|_[^_\\n]+_)';
+
+function appendInlineMarkdown(parent: HTMLElement, text: string): void {
+  const pattern = new RegExp(INLINE_SOURCE, 'g');
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) {
+    if (match.index > last)
+      parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+    const token = match[0];
+    if (token.startsWith('`')) {
+      const code = document.createElement('code');
+      code.textContent = token.slice(1, -1);
+      parent.appendChild(code);
+    } else if (token.startsWith('**') || token.startsWith('__')) {
+      const strong = document.createElement('strong');
+      appendInlineMarkdown(strong, token.slice(2, -2));
+      parent.appendChild(strong);
+    } else if (token.startsWith('~~')) {
+      const strike = document.createElement('del');
+      appendInlineMarkdown(strike, token.slice(2, -2));
+      parent.appendChild(strike);
+    } else if (token.startsWith('![')) {
+      const link = document.createElement('span');
+      link.className = 'md-table-link';
+      const label = token.slice(2, token.indexOf(']'));
+      link.textContent = label || '图片';
+      parent.appendChild(link);
+    } else if (token.startsWith('[')) {
+      const linkStart = token.indexOf(']');
+      const urlStart = token.indexOf('](') + 2;
+      const url = token.slice(urlStart, -1);
+      const link = document.createElement('span');
+      link.className = 'md-table-link';
+      link.title = url;
+      appendInlineMarkdown(link, token.slice(1, linkStart));
+      parent.appendChild(link);
+    } else if (token.startsWith('*')) {
+      const emphasis = document.createElement('em');
+      appendInlineMarkdown(emphasis, token.slice(1, -1));
+      parent.appendChild(emphasis);
+    } else {
+      const emphasis = document.createElement('em');
+      appendInlineMarkdown(emphasis, token.slice(1, -1));
+      parent.appendChild(emphasis);
+    }
+    last = match.index + token.length;
+  }
+  if (last < text.length)
+    parent.appendChild(document.createTextNode(text.slice(last)));
+}
+
+function buildTableElement(parsed: ParsedTable): HTMLTableElement {
+  const table = document.createElement('table');
+  table.className = 'cm-md-table';
+  const head = document.createElement('thead');
+  const headerRow = document.createElement('tr');
+  parsed.header.forEach((cellText, index) => {
+    const cell = document.createElement('th');
+    if (parsed.alignments[index])
+      cell.style.textAlign = parsed.alignments[index] ?? '';
+    appendInlineMarkdown(cell, cellText);
+    headerRow.appendChild(cell);
+  });
+  head.appendChild(headerRow);
+  table.appendChild(head);
+
+  if (parsed.rows.length > 0) {
+    const body = document.createElement('tbody');
+    for (const row of parsed.rows) {
+      const rowElement = document.createElement('tr');
+      row.forEach((cellText, index) => {
+        const cell = document.createElement('td');
+        if (parsed.alignments[index])
+          cell.style.textAlign = parsed.alignments[index] ?? '';
+        appendInlineMarkdown(cell, cellText);
+        rowElement.appendChild(cell);
+      });
+      body.appendChild(rowElement);
+    }
+    table.appendChild(body);
+  }
+  return table;
+}
+
+function editBlock(view: EditorView, block: BlockRange): void {
+  const position = Math.max(0, Math.min(block.editPos, view.state.doc.length));
+  view.dispatch({
+    selection: { anchor: position },
+    effects: EditorView.scrollIntoView(position, { y: 'nearest' }),
+  });
+  view.focus();
+}
+
+type BlockAction = (button: HTMLButtonElement) => void | Promise<void>;
+
+function blockAction(label: string, title: string, action: BlockAction): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'cm-md-block-action';
+  button.textContent = label;
+  button.title = title;
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    void action(button);
+  });
+  return button;
+}
+
+function createBlockBar(label: string, actions: HTMLElement): HTMLElement {
+  const bar = document.createElement('div');
+  bar.className = 'cm-md-block-bar';
+  const language = document.createElement('span');
+  language.className = 'cm-md-block-lang';
+  language.textContent = label;
+  bar.append(language, actions);
+  return bar;
+}
+
+class CodeBlockWidget extends WidgetType {
+  constructor(
+    readonly block: BlockRange,
+    readonly copyText: (text: string) => Promise<boolean>,
+  ) {
+    super();
+  }
+
+  eq(other: CodeBlockWidget): boolean {
+    return this.block.from === other.block.from &&
+      this.block.to === other.block.to &&
+      this.block.info === other.block.info &&
+      this.block.code === other.block.code;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'cm-md-block-widget';
+    const card = document.createElement('div');
+    card.className = 'cm-md-block-card cm-md-codeblock-card';
+
+    const actions = document.createElement('span');
+    actions.className = 'cm-md-block-actions';
+    const copy = blockAction('复制', '复制代码（不包含 ``` 围栏）', async (button) => {
+      if (button.disabled)
+        return;
+      button.disabled = true;
+      button.textContent = '复制中…';
+      const copied = await this.copyText(this.block.code);
+      button.textContent = copied ? '已复制' : '复制失败';
+      window.setTimeout(() => {
+        if (button.isConnected) {
+          button.disabled = false;
+          button.textContent = '复制';
+        }
+      }, 1500);
+    });
+    const edit = blockAction('编辑', '在源码中编辑这个代码块', () => editBlock(view, this.block));
+    actions.append(copy, edit);
+    const bar = createBlockBar(this.block.label, actions);
+
+    const pre = document.createElement('pre');
+    pre.className = 'cm-md-codeblock-pre';
+    const code = document.createElement('code');
+    appendHighlightedCode(code, this.block.code, codeFenceLanguage(this.block.info));
+    pre.appendChild(code);
+    card.append(bar, pre);
+    wrapper.appendChild(card);
+    return wrapper;
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+class TableBlockWidget extends WidgetType {
+  constructor(readonly block: BlockRange) {
+    super();
+  }
+
+  eq(other: TableBlockWidget): boolean {
+    return this.block.from === other.block.from &&
+      this.block.to === other.block.to &&
+      this.block.raw === other.block.raw;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'cm-md-block-widget';
+    const card = document.createElement('div');
+    card.className = 'cm-md-block-card cm-md-table-card';
+    const actions = document.createElement('span');
+    actions.className = 'cm-md-block-actions';
+    actions.append(blockAction('编辑', '在源码中编辑这个表格', () => editBlock(view, this.block)));
+    const bar = createBlockBar('表格', actions);
+    const scroller = document.createElement('div');
+    scroller.className = 'cm-md-table-scroll';
+    const parsed = parseTable(this.block.raw);
+    if (parsed) {
+      scroller.appendChild(buildTableElement(parsed));
+    } else {
+      const fallback = document.createElement('pre');
+      fallback.className = 'cm-md-codeblock-pre';
+      fallback.textContent = this.block.raw;
+      scroller.appendChild(fallback);
+    }
+    card.append(bar, scroller);
+    wrapper.appendChild(card);
+    return wrapper;
+  }
+
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+function makeBlockDecorations(blocks: BlockRange[], activeFrom: number | null, options: MarkdownPreviewOptions): Pick<BlockFieldState, 'decorations' | 'replaced'> {
+  const ranges: Range<Decoration>[] = [];
+  const replaced: { from: number; to: number }[] = [];
+  for (const block of blocks) {
+    if (activeFrom === block.from)
+      continue;
+    const widget = block.kind === 'code'
+      ? new CodeBlockWidget(block, options.copyText)
+      : new TableBlockWidget(block);
+    ranges.push(Decoration.replace({ block: true, widget }).range(block.from, block.to));
+    replaced.push({ from: block.from, to: block.to });
+  }
+  return { decorations: Decoration.set(ranges, true), replaced };
+}
+
+function createBlockField(options: MarkdownPreviewOptions): StateField<BlockFieldState> {
+  return StateField.define<BlockFieldState>({
+    create(state) {
+      const blocks = scanBlocks(state.doc);
+      const active = activeBlockAt(blocks, state.selection.main.head);
+      return {
+        blocks,
+        activeFrom: active?.from ?? null,
+        ...makeBlockDecorations(blocks, active?.from ?? null, options),
+      };
+    },
+    update(value, transaction) {
+      if (transaction.docChanged) {
+        const blocks = scanBlocks(transaction.state.doc);
+        const active = activeBlockAt(blocks, transaction.state.selection.main.head);
+        const activeFrom = active?.from ?? null;
+        return { blocks, activeFrom, ...makeBlockDecorations(blocks, activeFrom, options) };
+      }
+      const active = activeBlockAt(value.blocks, transaction.state.selection.main.head);
+      const activeFrom = active?.from ?? null;
+      if (activeFrom === value.activeFrom)
+        return value;
+      return {
+        blocks: value.blocks,
+        activeFrom,
+        ...makeBlockDecorations(value.blocks, activeFrom, options),
+      };
+    },
+    provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
+  });
+}
+
+/* --------------------------------------------------------------------------
+ * Inline decorations (headings, emphasis, links, lists, inline widgets)
+ * -------------------------------------------------------------------------- */
+
+function buildDecorations(view: EditorView, options: MarkdownPreviewOptions, blockField: StateField<BlockFieldState>): DecorationSet {
   const doc = view.state.doc;
   const parts: Range<Decoration>[] = [];
+  const blockState = view.state.field(blockField, false);
+  const replacedRanges = blockState?.replaced ?? [];
   const activeLines = new Set<number>();
   for (const range of view.state.selection.ranges) {
     activeLines.add(doc.lineAt(range.from).number);
     activeLines.add(doc.lineAt(range.to).number);
   }
+  if (blockState?.activeFrom != null) {
+    const activeBlock = blockState.blocks.find((block) => block.from === blockState.activeFrom);
+    if (activeBlock) {
+      const firstLine = doc.lineAt(activeBlock.from).number;
+      const lastLine = doc.lineAt(activeBlock.to).number;
+      for (let number = firstLine; number <= lastLine; number++)
+        activeLines.add(number);
+    }
+  }
   const isActive = (position: number) => activeLines.has(doc.lineAt(position).number);
   const viewportFirst = doc.lineAt(view.viewport.from).number;
   const viewportLast = doc.lineAt(view.viewport.to).number;
+  const insideReplaced = (from: number, to: number) =>
+    replacedRanges.some((range) => from >= range.from && to <= range.to);
 
   const hide = (from: number, to: number) => {
-    if (to > from)
+    if (to > from && !insideReplaced(from, to))
       parts.push(hidden.range(from, to));
   };
   const addMark = (from: number, to: number, className: string) => {
-    if (to > from)
+    if (to > from && !insideReplaced(from, to))
       parts.push(mark(className).range(from, to));
   };
   const addLine = (lineStart: number, className: string) => {
+    if (replacedRanges.some((range) => lineStart >= range.from && lineStart <= range.to))
+      return;
     parts.push(line(className).range(lineStart));
   };
   const forVisibleLines = (node: SyntaxNode, callback: (lineNumber: number, line: ReturnType<typeof doc.lineAt>) => void) => {
@@ -261,6 +815,8 @@ function buildDecorations(view: EditorView, options: MarkdownPreviewOptions): De
       enter: (reference) => {
         const node = reference.node;
         const name = reference.name;
+        if (insideReplaced(node.from, node.to))
+          return false;
 
         if (name.startsWith('ATXHeading') && name.length === 11) {
           const level = name.slice(-1);
@@ -422,23 +978,25 @@ function buildDecorations(view: EditorView, options: MarkdownPreviewOptions): De
   return Decoration.set(parts, true);
 }
 
-export function markdownLivePreview(options: MarkdownPreviewOptions) {
-  return ViewPlugin.fromClass(
+export function markdownLivePreview(options: MarkdownPreviewOptions): Extension {
+  const blockField = createBlockField(options);
+  const inlinePlugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
 
       constructor(view: EditorView) {
-        this.decorations = buildDecorations(view, options);
+        this.decorations = buildDecorations(view, options, blockField);
       }
 
       update(update: ViewUpdate) {
         const treeChanged = syntaxTree(update.state) !== syntaxTree(update.startState);
         if (update.docChanged || update.viewportChanged || update.selectionSet || treeChanged)
-          this.decorations = buildDecorations(update.view, options);
+          this.decorations = buildDecorations(update.view, options, blockField);
       }
     },
     {
       decorations: (plugin) => plugin.decorations,
     },
   );
+  return [blockField, inlinePlugin];
 }

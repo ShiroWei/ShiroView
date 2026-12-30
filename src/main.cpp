@@ -246,6 +246,30 @@ std::vector<std::wstring> StartupFiles()
     return files;
 }
 
+bool HasCommandLineFlag(const wchar_t* flag)
+{
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv)
+        return false;
+    bool found = false;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (CompareStringOrdinal(argv[i], -1, flag, -1, TRUE) == CSTR_EQUAL)
+        {
+            found = true;
+            break;
+        }
+    }
+    LocalFree(argv);
+    return found;
+}
+
+void OpenDefaultAppsSettings()
+{
+    ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=ShiroView", nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 class AppState final : public std::enable_shared_from_this<AppState>
 {
 public:
@@ -886,6 +910,10 @@ private:
             {
                 OpenWithSystem(GetString(message, L"path"));
             }
+            else if (type == L"openDefaultApps")
+            {
+                OpenDefaultAppsSettings();
+            }
             else if (type == L"clipboardWrite")
             {
                 const bool ok = SetClipboardText(GetString(message, L"text"));
@@ -1367,6 +1395,12 @@ private:
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 {
+    if (HasCommandLineFlag(L"--open-default-apps"))
+    {
+        OpenDefaultAppsSettings();
+        return 0;
+    }
+
     try
     {
         winrt::init_apartment(winrt::apartment_type::single_threaded);

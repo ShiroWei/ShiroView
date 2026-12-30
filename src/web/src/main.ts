@@ -1024,6 +1024,7 @@ class ShiroViewApp {
       markdownRich: tab.markdownRich,
       wrap: tab.wrap,
       resolveImage: (source, alt) => this.resolveImage(tab, source, alt),
+      copyText: (text) => this.copyTextToClipboard(text),
       openExternal: (url) => postHost('openExternal', { url }),
       onUpdate: (update) => this.onEditorUpdate(tab, update),
     });
@@ -1921,6 +1922,8 @@ class ShiroViewApp {
       ];
     }
     return [
+      { label: '默认应用设置…', action: () => postHost('openDefaultApps') },
+      { separator: true },
       { label: '快捷键', shortcut: 'F1', action: () => this.showShortcuts() },
       { label: '关于 ShiroView', action: () => this.showAbout() },
     ];
@@ -1953,6 +1956,16 @@ class ShiroViewApp {
     }
   }
 
+  private async copyTextToClipboard(text: string): Promise<boolean> {
+    try {
+      await callHost('clipboardWrite', { text });
+      return true;
+    } catch (error) {
+      this.toast(`复制失败：${errorMessage(error)}`, 'error', 2600);
+      return false;
+    }
+  }
+
   private async copySelection(tab: Tab): Promise<void> {
     const editor = tab.editor;
     if (!editor)
@@ -1962,11 +1975,7 @@ class ShiroViewApp {
       editor.focus();
       return;
     }
-    try {
-      await callHost('clipboardWrite', { text });
-    } catch (error) {
-      this.toast(`复制失败：${errorMessage(error)}`, 'error', 2600);
-    }
+    await this.copyTextToClipboard(text);
     editor.focus();
   }
 
