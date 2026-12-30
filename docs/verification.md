@@ -142,7 +142,7 @@ warm user-data: cdp=486ms editorReady=879ms
 | 步骤 | 结果 |
 | --- | --- |
 | 以 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS="associations,contextmenu,desktopicon"` 静默安装 | 退出码 0；无管理员权限；安装到 `%LOCALAPPDATA%\Programs\ShiroView` |
-| 安装文件 | `ShiroView.exe`、`README.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`docs/`、`samples/`、`third_party/webview2/`、`third_party/inno/`、卸载程序 |
+| 安装文件 | `ShiroView.exe`、`README.md`、`README.zh.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`docs/`（含 `development.md`、`verification.md`、截图）、`samples/`、`third_party/webview2/`、`third_party/inno/`、卸载程序 |
 | 快捷方式 | 开始菜单 `ShiroView.lnk`、`ShiroView 默认应用设置.lnk`；桌面 `ShiroView.lnk`；卸载后全部移除，原有 `ShiroLauncher.lnk` 未受影响 |
 | ProgID | `HKCU\Software\Classes\ShiroView.Document` 默认值为 `ShiroView`，含图标与 `"%1"` 打开命令；卸载后移除 |
 | “打开方式”注册 | `HKCU\Software\Classes\Applications\ShiroView.exe\SupportedTypes` 包含 49 个扩展名；FriendlyAppName、DefaultIcon、open command 均存在；卸载后整个 `Applications\ShiroView.exe` 树移除 |
