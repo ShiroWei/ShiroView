@@ -31,7 +31,7 @@
 - **General Code Editing** — Syntax highlighting, line numbers, folding, auto-indent, bracket matching and find/replace for Markdown, JSON, YAML, TOML, JavaScript/TypeScript, Python, Rust, C/C++, HTML, CSS, XML/SVG and more.
 - **Encoding & Save Fidelity** — Detects UTF-8, UTF-16 LE/BE and GB18030, preserves BOMs and line endings, and saves through atomic file replacement.
 - **Image Preview** — View PNG, JPEG, WebP, GIF, BMP, ICO and AVIF images with fit, 1:1 and zoom. PDF and binary files fall back to the system app.
-- **Windows Integration** — The installer adds Start Menu and optional desktop shortcuts, an “Open with ShiroView” right-click entry, and registration in Windows Open With and Default Apps.
+- **Windows Integration** — The installer adds Start Menu and optional desktop shortcuts for all users, an “Open with ShiroView” right-click entry, and registration in Windows Open With and Default Apps.
 - **Lightweight Shell** — A native Win32 host with a single embedded WebView2 UI. No sidebars or file tree are forced; the document stays in front.
 - **Tabs, Search and Outline** — Multiple tabs, recent files, document outline and find/replace are available without extra windows.
 
@@ -69,7 +69,7 @@
 
 Download the latest release from [GitHub Releases](https://github.com/ShiroWei/ShiroView/releases). Extract the archive to any directory and run `ShiroView.exe`.
 
-For Start Menu shortcuts and Windows integration, run the installer included in the release. It installs for the current user, registers ShiroView in Open With and the Default Apps list, and can be uninstalled from Windows Settings. Default file types are confirmed in Windows Settings.
+For Start Menu shortcuts and Windows integration, run the installer included in the release. It requires administrator privileges, installs for all users under Program Files, registers ShiroView in Open With and the Default Apps list, and can be uninstalled from Windows Settings. ShiroView itself runs as a standard user. Default file types are confirmed in Windows Settings.
 
 ## 🏗️ Design Philosophy
 
@@ -91,7 +91,7 @@ ShiroView draws inspiration from several excellent projects:
 - [CodeMirror](https://codemirror.net/) / [Lezer](https://lezer.codemirror.net/) — Editor framework, Markdown parser and syntax highlighting.
 - [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) — Native-hosted web UI.
 - [Vite](https://vite.dev/) — Single-file frontend build.
-- [Inno Setup](https://jrsoftware.org/isinfo.php) — Per-user Windows installer.
+- [Inno Setup](https://jrsoftware.org/isinfo.php) — Windows installer.
 
 These projects have inspired parts of ShiroView. All implementations are independently developed unless otherwise stated. Third-party license texts and notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

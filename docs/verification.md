@@ -1,9 +1,11 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30
-验证对象：ShiroView 0.1.0，首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer` 与第三轮 `feat/markdown-html-images`
+验证对象：ShiroView 0.1.0，首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images` 与第四轮 `fix/installer-machine-scope`
 
-> 本文件保留第一、二轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）的记录见文末“第三轮验证”。
+> 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）与第四轮（安装包机器级安装）的记录见文末。
+>
+> 当前安装包已改为机器级安装（Program Files + 管理员权限 + HKLM）。第二、三轮中“按用户安装”“无需管理员权限”“`%LOCALAPPDATA%\Programs\ShiroView`”“HKCU”等安装记录仅代表当时版本；当前版本的安装权限与范围以第四轮为准。
 
 ## 环境
 
@@ -139,6 +141,8 @@ warm user-data: cdp=486ms editorReady=879ms
 
 ### 安装包真实安装 / 卸载验证
 
+> 以下为第二轮旧版按用户安装的历史验证记录；当前安装包已改为机器级安装，详见文末“第四轮”。
+
 | 步骤 | 结果 |
 | --- | --- |
 | 以 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS="associations,contextmenu,desktopicon"` 静默安装 | 退出码 0；无管理员权限；安装到 `%LOCALAPPDATA%\Programs\ShiroView` |
@@ -233,3 +237,39 @@ warm user-data: cdp=486ms editorReady=879ms
 - 在执行完所有代码与文档修改后，完整执行 `.\build.ps1 -Configuration Release -Installer`：通过；安装包 `out\installer\ShiroView-0.1.0-Setup.exe` 约 7.1 MB。
 - 静默安装验证：安装目录中的 `README.md`、`docs/verification.md`、`docs/screenshots/html-readme.png` 为最新版本；安装后的 `ShiroView.exe` 与 `out\x64\Release\ShiroView.exe` 的 SHA-256 一致；49 个 `Applications\ShiroView.exe\SupportedTypes` 值与 49 个 `Capabilities\FileAssociations` 值存在；从安装目录启动可正常打开示例 Markdown。
 - 静默卸载验证：安装目录与注册项全部移除。第三轮未改动安装包脚本，沿用第二轮建立的安装/卸载与 Windows 集成逻辑。
+
+## 第四轮验证：安装包改为机器级安装（2026-12-30）
+
+用户指出安装包默认安装目录和权限不符合常规 Windows 安装方式。被测分支：`fix/installer-machine-scope`。问题证据与归因见 `verification/errors/2026-12-30-installer-scope.md` 与同目录证据文件夹；安装器原始脚本来自 `main` 的提交 `361df23`。
+
+### 改动
+
+- 默认目录由 `{localappdata}\Programs\{#MyAppName}` 改为 `{autopf}\{#MyAppName}`（管理员安装时为 `C:\Program Files\ShiroView`）；
+- `PrivilegesRequired` 由 `lowest` 改为 `admin`，`UsePreviousAppDir` 改为 `no`；
+- 安装脚本内 113 条注册表集成项全部由 `HKCU` 改为 `HKLM`（本文件关联、打开方式、默认应用能力、右键菜单、App Paths 等）；
+- 两处安装后启动项增加 `runasoriginaluser`，避免从提权安装器启动应用时继承管理员令牌；
+- `src/app.manifest` 显式声明 `requestedExecutionLevel level="asInvoker"`；应用本身仍以普通用户身份运行；
+- 任务说明、README、[development.md](development.md) 更新为“所有用户 / Program Files / 需要管理员权限”；
+- 新增旧版按用户安装的升级提示；未自动卸载旧版。
+
+### 构建与静态验证
+
+- `.\build.ps1 -Configuration Release -SkipWeb -Installer` 在 2026-12-30 22:51:08 成功；应用与安装包均编译成功。
+- 应用 manifest 用 Windows SDK `mt.exe` 重新提取，确认 `requestedExecutionLevel level="asInvoker"`；直接启动 Release 应用可打开 `samples\README.md`，进程响应正常、窗口标题为 `README.md - ShiroView`。
+- 安装脚本静态检查：`DefaultDirName={autopf}\{#MyAppName}`、`PrivilegesRequired=admin`、`UsePreviousAppDir=no`、两处 `runasoriginaluser`；`Root: HKLM` 共 113 条，`Root: HKCU` 共 0 条。
+- 取证：`verification/errors/2026-12-30-installer-scope.md`、`verification/errors/2026-12-30-installer-scope-evidence/`（旧脚本范围、旧安装注册状态、旧安装包副本、应用 manifest 等）。
+
+### 未执行的验证与原因
+
+- **机器级安装/卸载未在本会话实际执行。** 当前执行会话令牌未提升（`IsInRole(Administrator) = False`），虽然 `UP_weiwei` 在管理员组中，但 UAC 需要交互确认；没有自动批准或绕过 UAC。
+- 因此以下项目仍需人工在桌面会话中执行安装包验证：
+  - 安装包启动时出现 UAC 提权提示，确认后默认目录显示 `C:\Program Files\ShiroView`；
+  - 安装后 `HKLM\Software\Classes\ShiroView.Document`、`HKLM\Software\Classes\Applications\ShiroView.exe\SupportedTypes`、`HKLM\Software\ShiroView\Capabilities\FileAssociations` 等项存在；
+  - 所有用户开始菜单/可选桌面快捷方式存在；
+  - 安装完成后启动的 ShiroView 不是提权进程（应用 manifest 为 asInvoker）；
+  - 卸载后 HKLM 注册项与程序文件移除。
+- 本机原先由旧安装包装出的按用户版本（自定义目录、`HKCU` 卸载项）在验证期间保持不动，未卸载或覆盖；升级到机器级版本前应先由用户卸载旧版，避免两份副本。
+
+### 结论
+
+安装器默认行为和包内配置已改为机器级安装，但本轮无法在不触发 UAC 的前提下给出“实际安装成功”的运行结果；在完成上述人工安装验证前，机器级安装的端到端验收标记为“未运行”，而不是通过。
