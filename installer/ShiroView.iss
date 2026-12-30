@@ -1,10 +1,10 @@
 ; ShiroView Windows 安装包（Inno Setup 7）
 ; 构建： build.ps1 -Configuration Release -Installer
-; 输出： out\installer\ShiroView-0.5.1-Setup.exe
+; 输出： out\installer\ShiroView-0.5.2-Setup.exe
 
 #define MyAppName "ShiroView"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.5.1"
+  #define MyAppVersion "0.5.2"
 #endif
 #define MyAppPublisher "Shiro_Wei"
 
@@ -37,6 +37,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern dynamic
 CloseApplications=yes
+; 图标处理器已按版本命名，不再原地覆盖 Explorer 加载的 DLL；Restart Manager 只需检查正在运行的 ShiroView.exe。
+CloseApplicationsFilter=*.exe
 RestartApplications=no
 ChangesAssociations=yes
 UsePreviousAppDir=no
@@ -52,7 +54,8 @@ Name: "desktopicon"; Description: "为所有用户创建桌面快捷方式"; Gro
 
 [Files]
 Source: "..\out\x64\Release\ShiroView.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\out\x64\Release\ShiroViewIcon.dll"; DestDir: "{app}"; Flags: ignoreversion
+; 图标处理器按版本文件名部署：升级时不覆盖 Explorer 已加载的旧 ShiroViewIcon.dll。
+Source: "..\out\x64\Release\ShiroViewIcon.dll"; DestDir: "{app}"; DestName: "ShiroViewIcon-{#MyAppVersion}.dll"; Flags: ignoreversion
 Source: "..\installer\icons\*"; DestDir: "{app}\file-icons"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.zh.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -83,7 +86,7 @@ Root: HKLM; Subkey: "Software\Classes\ShiroView.Document\shell\open\command"; Va
 
 ; 资源管理器按格式显示的图标处理器（同时兼容已有的 ShiroView.Document 与 Applications\ShiroView.exe 默认关联）
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}"; ValueType: string; ValueName: ""; ValueData: "ShiroView File Icon Handler"; Flags: uninsdeletekey; Tasks: associations
-Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroViewIcon.dll"; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroViewIcon-{#MyAppVersion}.dll"; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\ShiroView.Document\ShellEx\IconHandler"; ValueType: string; ValueName: ""; ValueData: "{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}"; Flags: uninsdeletekey; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\ShellEx\IconHandler"; ValueType: string; ValueName: ""; ValueData: "{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}"; Flags: uninsdeletekey; Tasks: associations

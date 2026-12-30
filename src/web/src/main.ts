@@ -97,7 +97,7 @@ const READING_FONTS: Record<ReadingFontId, { label: string; css: string }> = {
 };
 const WEB_ORIGIN = 'https://shiroview.local';
 const HTML_PREVIEW_ORIGIN = 'https://preview.shiroview.local';
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.5.2';
 const HTML_PREVIEW_SHORTCUT = 'shiroview-html-preview-shortcut';
 const HTML_PREVIEW_RENDER = 'shiroview-html-preview-render';
 const EPUB_FONT_KEY = 'shiroview.epub.fontSize';
