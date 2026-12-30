@@ -1,0 +1,7 @@
+{
+  "name": "shiroview",
+  "version": "0.1.0",
+  "features": ["markdown", "tabs", "encoding"],
+  "enabled": true,
+  "nested": { "count": 3, "ratio": 0.75 }
+}

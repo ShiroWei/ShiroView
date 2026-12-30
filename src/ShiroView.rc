@@ -1,0 +1,5 @@
+#include <windows.h>
+#include "resource.h"
+
+IDI_SHIROVIEW ICON "ShiroView.ico"
+IDR_WEB_INDEX RCDATA "web\\dist\\index.html"
