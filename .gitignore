@@ -1,0 +1,10 @@
+.vs/
+/out/
+/packages/
+/verification/
+node_modules/
+src/web/dist/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
