@@ -142,20 +142,35 @@ class ImageWidget extends WidgetType {
     readonly source: string,
     readonly rawSource: string,
     readonly alt: string,
+    readonly inline = false,
   ) {
     super();
   }
 
   eq(other: ImageWidget): boolean {
-    return this.source === other.source && this.alt === other.alt && this.rawSource === other.rawSource;
+    return this.source === other.source &&
+      this.alt === other.alt &&
+      this.rawSource === other.rawSource &&
+      this.inline === other.inline;
   }
 
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement('span');
-    wrapper.className = 'cm-md-image';
+    wrapper.className = this.inline ? 'cm-md-inline-image' : 'cm-md-image';
     const fallback = document.createElement('span');
     fallback.className = 'cm-md-image-fallback';
     fallback.textContent = this.alt || this.rawSource || '图片';
+    let measureScheduled = false;
+    const settle = () => {
+      if (measureScheduled)
+        return;
+      measureScheduled = true;
+      requestAnimationFrame(() => {
+        measureScheduled = false;
+        if (view.dom.isConnected)
+          view.requestMeasure();
+      });
+    };
 
     if (!this.source) {
       wrapper.classList.add('is-broken');
@@ -164,18 +179,20 @@ class ImageWidget extends WidgetType {
     }
 
     const image = document.createElement('img');
-    image.src = this.source;
     image.alt = this.alt;
     image.loading = 'lazy';
     image.draggable = false;
+    image.addEventListener('load', settle);
     image.addEventListener('error', () => {
       wrapper.classList.add('is-broken');
       fallback.textContent = `${this.alt || '图片'} · 无法加载`;
       wrapper.replaceChildren(fallback);
+      settle();
     });
+    image.src = this.source;
     wrapper.appendChild(image);
 
-    if (this.alt) {
+    if (!this.inline && this.alt) {
       const caption = document.createElement('span');
       caption.className = 'cm-md-image-caption';
       caption.textContent = this.alt;
@@ -186,6 +203,255 @@ class ImageWidget extends WidgetType {
 
   ignoreEvent(): boolean {
     return false;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Raw HTML support for Markdown
+ * -------------------------------------------------------------------------- */
+
+type HtmlAlign = 'left' | 'center' | 'right';
+
+interface HtmlAlignmentRange {
+  fromLine: number;
+  toLine: number;
+  align: HtmlAlign;
+}
+
+interface ParsedHtmlTag {
+  closing: boolean;
+  name: string;
+  attrs: string;
+  selfClosing: boolean;
+}
+
+const HTML_VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+const HTML_SKIP_TAGS = new Set([
+  'applet', 'audio', 'base', 'button', 'canvas', 'embed', 'form', 'frame', 'frameset', 'iframe', 'input', 'link',
+  'math', 'meta', 'noscript', 'object', 'optgroup', 'option', 'select', 'script', 'source', 'style', 'svg',
+  'template', 'textarea', 'track', 'video',
+]);
+const HTML_NATIVE_TAGS = new Set([
+  'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'i', 'kbd', 'mark', 'q', 's', 'samp',
+  'small', 'strong', 'sub', 'sup', 'time', 'u', 'var',
+]);
+const HTML_HEADING_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+const HTML_INLINE_MARKS: Record<string, string> = {
+  b: 'cm-md-strong',
+  strong: 'cm-md-strong',
+  i: 'cm-md-em',
+  em: 'cm-md-em',
+  s: 'cm-md-strike',
+  strike: 'cm-md-strike',
+  del: 'cm-md-strike',
+  code: 'cm-md-inline-code',
+  kbd: 'cm-md-inline-code',
+  a: 'cm-md-link',
+  u: 'cm-md-underline',
+  mark: 'cm-md-mark',
+  sup: 'cm-md-html-sup',
+  sub: 'cm-md-html-sub',
+};
+
+function parseHtmlTag(raw: string): ParsedHtmlTag | null {
+  const match = /^<\s*(\/?)\s*([A-Za-z][A-Za-z0-9:-]*)([^>]*)>$/.exec(raw.trim());
+  if (!match)
+    return null;
+  let attrs = match[3];
+  const selfClosing = /\/\s*$/.test(attrs);
+  if (selfClosing)
+    attrs = attrs.replace(/\/\s*$/, '');
+  return {
+    closing: match[1] === '/',
+    name: match[2].toLowerCase(),
+    attrs,
+    selfClosing,
+  };
+}
+
+function alignmentFromHtmlAttrs(attrs: string): HtmlAlign | null {
+  const alignMatch = /\balign\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+  const align = (alignMatch?.[1] ?? alignMatch?.[2] ?? alignMatch?.[3] ?? '').trim().toLowerCase();
+  if (align === 'left' || align === 'center' || align === 'right')
+    return align;
+  const styleMatch = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+  if (styleMatch) {
+    const styleAlign = /text-align\s*:\s*(left|center|right)/i.exec(styleMatch[1] ?? styleMatch[2] ?? '');
+    if (styleAlign)
+      return styleAlign[1].toLowerCase() as HtmlAlign;
+  }
+  return null;
+}
+
+function sanitizeHtmlDimension(value: string | null): string | null {
+  if (!value)
+    return null;
+  const trimmed = value.trim();
+  if (/^\d{1,4}(?:\.\d+)?$/.test(trimmed))
+    return `${trimmed}px`;
+  if (/^\d{1,4}(?:\.\d+)?px$/i.test(trimmed))
+    return trimmed;
+  if (/^\d{1,3}(?:\.\d+)?%$/.test(trimmed))
+    return trimmed;
+  return null;
+}
+
+interface HtmlRenderContext {
+  resolveImage: (source: string, alt: string) => string | null;
+  onImageSettled?: () => void;
+}
+
+function htmlImageFallback(text: string): HTMLElement {
+  const fallback = document.createElement('span');
+  fallback.className = 'cm-md-html-image-fallback';
+  fallback.textContent = text;
+  return fallback;
+}
+
+function appendHtmlImage(target: Node, element: Element, context: HtmlRenderContext): void {
+  const source = (element.getAttribute('src') ?? '').trim();
+  const alt = element.getAttribute('alt') ?? '';
+  const title = element.getAttribute('title') ?? '';
+  const resolved = source ? context.resolveImage(source, alt) : null;
+  if (!resolved) {
+    target.appendChild(htmlImageFallback(alt || source || '图片'));
+    return;
+  }
+
+  const wrapper = document.createElement('span');
+  wrapper.className = 'cm-md-html-image-wrap';
+  const image = document.createElement('img');
+  image.className = 'cm-md-html-image';
+  image.alt = alt;
+  if (title)
+    image.title = title;
+  image.loading = 'lazy';
+  image.draggable = false;
+  const width = sanitizeHtmlDimension(element.getAttribute('width'));
+  const height = sanitizeHtmlDimension(element.getAttribute('height'));
+  if (width)
+    image.style.width = width;
+  if (height)
+    image.style.height = height;
+  image.addEventListener('load', () => context.onImageSettled?.());
+  image.addEventListener('error', () => {
+    wrapper.replaceChildren(htmlImageFallback(alt || source || '图片'));
+    context.onImageSettled?.();
+  });
+  image.src = resolved;
+  wrapper.appendChild(image);
+  target.appendChild(wrapper);
+}
+
+function appendHtmlChildren(source: Node, target: Node, context: HtmlRenderContext): void {
+  for (const child of Array.from(source.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      target.appendChild(document.createTextNode(child.nodeValue ?? ''));
+      continue;
+    }
+    if (child.nodeType !== Node.ELEMENT_NODE)
+      continue;
+    const element = child as Element;
+    const name = element.tagName.toLowerCase();
+    if (HTML_SKIP_TAGS.has(name))
+      continue;
+    if (name === 'img') {
+      appendHtmlImage(target, element, context);
+      continue;
+    }
+    if (name === 'br') {
+      target.appendChild(document.createTextNode(' '));
+      continue;
+    }
+    if (name === 'a') {
+      const link = document.createElement('span');
+      link.className = 'cm-md-link cm-md-html-link';
+      const href = element.getAttribute('href');
+      const title = element.getAttribute('title') ?? href ?? '';
+      if (title)
+        link.title = title;
+      appendHtmlChildren(element, link, context);
+      target.appendChild(link);
+      continue;
+    }
+    if (HTML_HEADING_TAGS.has(name)) {
+      const heading = document.createElement('span');
+      heading.className = `cm-md-html-heading cm-md-html-${name}`;
+      appendHtmlChildren(element, heading, context);
+      target.appendChild(heading);
+      continue;
+    }
+    if (HTML_NATIVE_TAGS.has(name)) {
+      const native = document.createElement(name);
+      const title = element.getAttribute('title');
+      if (title)
+        native.title = title;
+      appendHtmlChildren(element, native, context);
+      target.appendChild(native);
+      continue;
+    }
+    // Block-level and unknown tags are unwrapped: show their children but never raw tag text.
+    appendHtmlChildren(element, target, context);
+  }
+}
+
+function renderHtmlFragment(html: string, context: HtmlRenderContext): DocumentFragment {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const output = document.createDocumentFragment();
+  appendHtmlChildren(template.content, output, context);
+  return output;
+}
+
+class HtmlFragmentWidget extends WidgetType {
+  constructor(
+    readonly html: string,
+    readonly resolveImage: (source: string, alt: string) => string | null,
+  ) {
+    super();
+  }
+
+  eq(other: HtmlFragmentWidget): boolean {
+    return this.html === other.html;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const wrapper = document.createElement('span');
+    wrapper.className = 'cm-md-html-fragment';
+    let measureScheduled = false;
+    const onImageSettled = () => {
+      if (measureScheduled)
+        return;
+      measureScheduled = true;
+      requestAnimationFrame(() => {
+        measureScheduled = false;
+        if (view.dom.isConnected)
+          view.requestMeasure();
+      });
+    };
+    wrapper.appendChild(renderHtmlFragment(this.html, { resolveImage: this.resolveImage, onImageSettled }));
+    return wrapper;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+class HtmlSpaceWidget extends WidgetType {
+  eq(): boolean {
+    return true;
+  }
+
+  toDOM(): HTMLElement {
+    const space = document.createElement('span');
+    space.className = 'cm-md-html-space';
+    space.textContent = ' ';
+    return space;
+  }
+
+  ignoreEvent(): boolean {
+    return true;
   }
 }
 
@@ -215,6 +481,7 @@ interface ParsedTable {
 
 interface BlockFieldState {
   blocks: BlockRange[];
+  htmlAlignments: HtmlAlignmentRange[];
   activeFrom: number | null;
   decorations: DecorationSet;
   replaced: { from: number; to: number }[];
@@ -415,6 +682,46 @@ function activeBlockAt(blocks: BlockRange[], head: number): BlockRange | null {
       return block;
   }
   return null;
+}
+
+function scanHtmlAlignments(doc: Text, blocks: BlockRange[]): HtmlAlignmentRange[] {
+  const skipRanges = blocks.filter((block) => block.kind === 'code' || block.kind === 'table');
+  const ranges: HtmlAlignmentRange[] = [];
+  const stack: { align: HtmlAlign | null; startLine: number }[] = [];
+  let inComment = false;
+
+  for (let lineNo = 1; lineNo <= doc.lines; lineNo++) {
+    const line = doc.line(lineNo);
+    if (skipRanges.some((range) => line.from >= range.from && line.from <= range.to))
+      continue;
+    const trimmed = line.text.trim();
+    if (inComment) {
+      if (trimmed.includes('-->'))
+        inComment = false;
+      continue;
+    }
+    if (trimmed.startsWith('<!--')) {
+      if (!trimmed.includes('-->'))
+        inComment = true;
+      continue;
+    }
+    if (line.text.length - line.text.trimStart().length > 3)
+      continue;
+    const tag = parseHtmlTag(trimmed);
+    if (!tag || tag.name !== 'div')
+      continue;
+    if (tag.closing) {
+      const popped = stack.pop();
+      if (popped?.align && popped.startLine + 1 <= lineNo - 1)
+        ranges.push({ fromLine: popped.startLine + 1, toLine: lineNo - 1, align: popped.align });
+      continue;
+    }
+    if (tag.selfClosing)
+      continue;
+    const parentAlign = stack.length > 0 ? stack[stack.length - 1].align : null;
+    stack.push({ align: alignmentFromHtmlAttrs(tag.attrs) ?? parentAlign, startLine: lineNo });
+  }
+  return ranges;
 }
 
 function appendHighlightedCode(container: HTMLElement, code: string, language: Language | null): void {
@@ -684,9 +991,11 @@ function createBlockField(options: MarkdownPreviewOptions): StateField<BlockFiel
   return StateField.define<BlockFieldState>({
     create(state) {
       const blocks = scanBlocks(state.doc);
+      const htmlAlignments = scanHtmlAlignments(state.doc, blocks);
       const active = activeBlockAt(blocks, state.selection.main.head);
       return {
         blocks,
+        htmlAlignments,
         activeFrom: active?.from ?? null,
         ...makeBlockDecorations(blocks, active?.from ?? null, options),
       };
@@ -694,9 +1003,10 @@ function createBlockField(options: MarkdownPreviewOptions): StateField<BlockFiel
     update(value, transaction) {
       if (transaction.docChanged) {
         const blocks = scanBlocks(transaction.state.doc);
+        const htmlAlignments = scanHtmlAlignments(transaction.state.doc, blocks);
         const active = activeBlockAt(blocks, transaction.state.selection.main.head);
         const activeFrom = active?.from ?? null;
-        return { blocks, activeFrom, ...makeBlockDecorations(blocks, activeFrom, options) };
+        return { blocks, htmlAlignments, activeFrom, ...makeBlockDecorations(blocks, activeFrom, options) };
       }
       const active = activeBlockAt(value.blocks, transaction.state.selection.main.head);
       const activeFrom = active?.from ?? null;
@@ -704,6 +1014,7 @@ function createBlockField(options: MarkdownPreviewOptions): StateField<BlockFiel
         return value;
       return {
         blocks: value.blocks,
+        htmlAlignments: value.htmlAlignments,
         activeFrom,
         ...makeBlockDecorations(value.blocks, activeFrom, options),
       };
@@ -763,6 +1074,20 @@ function buildDecorations(view: EditorView, options: MarkdownPreviewOptions, blo
       callback(number, doc.line(number));
   };
 
+  const htmlAlignments = blockState?.htmlAlignments ?? [];
+  if (htmlAlignments.length > 0) {
+    for (let number = viewportFirst; number <= viewportLast; number++) {
+      let selected: HtmlAlignmentRange | null = null;
+      for (const range of htmlAlignments) {
+        if (number >= range.fromLine && number <= range.toLine && (!selected || range.fromLine > selected.fromLine))
+          selected = range;
+      }
+      if (selected && selected.align !== 'left') {
+        addLine(doc.line(number).from, selected.align === 'center' ? 'cm-md-html-align-center' : 'cm-md-html-align-right');
+      }
+    }
+  }
+
   const tree = ensureSyntaxTree(view.state, Math.min(doc.length, view.viewport.to + 800), 60) ??
     syntaxTree(view.state);
   if (!tree)
@@ -808,6 +1133,45 @@ function buildDecorations(view: EditorView, options: MarkdownPreviewOptions, blo
     forVisibleLines(node, (_number, current) => addLine(current.from, 'cm-md-table-line'));
   };
 
+  const openHtmlTags: { name: string; to: number; style?: string }[] = [];
+  const handleInlineHtmlTag = (node: SyntaxNode): void => {
+    if (node.to > doc.lineAt(node.from).to)
+      return;
+    const raw = doc.sliceString(node.from, node.to).trim();
+    const tag = parseHtmlTag(raw);
+    if (!tag)
+      return;
+    const lineActive = isActive(node.from);
+    if (tag.name === 'img') {
+      if (!lineActive) {
+        parts.push(Decoration.replace({
+          widget: new HtmlFragmentWidget(raw, options.resolveImage),
+        }).range(node.from, node.to));
+      }
+      return;
+    }
+    if (tag.closing) {
+      for (let index = openHtmlTags.length - 1; index >= 0; index--) {
+        if (openHtmlTags[index].name === tag.name) {
+          const open = openHtmlTags[index];
+          if (open.style && node.from > open.to)
+            addMark(open.to, node.from, open.style);
+          openHtmlTags.splice(index, 1);
+          break;
+        }
+      }
+    } else if (!tag.selfClosing && !HTML_VOID_TAGS.has(tag.name)) {
+      openHtmlTags.push({ name: tag.name, to: node.to, style: HTML_INLINE_MARKS[tag.name] });
+    }
+    if (lineActive)
+      return;
+    if (tag.name === 'br') {
+      parts.push(Decoration.replace({ widget: new HtmlSpaceWidget() }).range(node.from, node.to));
+      return;
+    }
+    hide(node.from, node.to);
+  };
+
   for (const visible of view.visibleRanges) {
     tree.iterate({
       from: visible.from,
@@ -817,6 +1181,35 @@ function buildDecorations(view: EditorView, options: MarkdownPreviewOptions, blo
         const name = reference.name;
         if (insideReplaced(node.from, node.to))
           return false;
+
+        if (name === 'HTMLBlock') {
+          const firstLine = doc.lineAt(node.from);
+          const lastLine = doc.lineAt(Math.max(node.from, node.to - 1));
+          if (firstLine.number !== lastLine.number)
+            return false;
+          const raw = doc.sliceString(node.from, node.to).trim();
+          if (!raw)
+            return false;
+          const tag = parseHtmlTag(raw);
+          if (tag?.name === 'div') {
+            hide(node.from, node.to);
+            return false;
+          }
+          if (/^<!--[\s\S]*-->$/.test(raw)) {
+            hide(node.from, node.to);
+            return false;
+          }
+          if (isActive(node.from))
+            return false;
+          parts.push(Decoration.replace({
+            widget: new HtmlFragmentWidget(raw, options.resolveImage),
+          }).range(node.from, node.to));
+          return false;
+        }
+        if (name === 'HTMLTag') {
+          handleInlineHtmlTag(node);
+          return false;
+        }
 
         if (name.startsWith('ATXHeading') && name.length === 11) {
           const level = name.slice(-1);
@@ -885,9 +1278,13 @@ function buildDecorations(view: EditorView, options: MarkdownPreviewOptions, blo
             }
             if (marks.length >= 2)
               alt = doc.sliceString(marks[0].to, marks[1].from);
+            const parent = node.parent;
+            const inline = !(parent?.name === 'Paragraph' &&
+              doc.sliceString(parent.from, node.from).trim() === '' &&
+              doc.sliceString(node.to, parent.to).trim() === '');
             const resolved = options.resolveImage(source, alt);
             parts.push(Decoration.replace({
-              widget: new ImageWidget(resolved ?? '', source, alt),
+              widget: new ImageWidget(resolved ?? '', source, alt, inline),
             }).range(node.from, node.to));
           }
           return false;

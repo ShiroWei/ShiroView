@@ -27,8 +27,10 @@
 | ![Markdown 代码块与表格](docs/screenshots/markdown-blocks.png) | ![Markdown 源码模式](docs/screenshots/markdown-source.png) |
 | **普通代码编辑** | **浅色主题** |
 | ![代码编辑](docs/screenshots/code.png) | ![浅色主题](docs/screenshots/light.png) |
+| **图片预览** | **HTML README（ShiroLauncher）** |
+| ![图片预览](docs/screenshots/image.png) | ![HTML README](docs/screenshots/html-readme.png) |
 
-截图均来自本仓库 `samples/` 中文件在真实应用窗口中的渲染结果；更多截图（包括图片预览）见 [docs/screenshots/](docs/screenshots/)。
+除 ShiroLauncher README 截图外，其余截图来自本仓库 `samples/` 中文件在真实应用窗口中的渲染结果；更多截图见 [docs/screenshots/](docs/screenshots/)。
 
 ## 核心功能
 
@@ -42,6 +44,9 @@
 - 围栏代码块显示为代码卡片：按语言语法高亮；可直接选择文本，也可点击“复制”复制围栏内的代码（不包含围栏标记）；点击“编辑”回到原始 Markdown 源码。未识别的语言仍可复制和编辑。
 - 表格显示为真正的表格：支持表头、列对齐，以及单元格内的粗体、斜体、删除线、行内代码和链接文本；点击“编辑”回到原始 Markdown 表格。
 - 围栏代码块支持 TS/JS、JSX/TSX、JSON、YAML、TOML、Python、Rust、C/C++、CSS、HTML/XML/SVG、Bash/Shell、PowerShell、Java、C#、Kotlin、Scala、Swift、Go、SQL、Ruby、Dockerfile、Diff、Lua、R 等语言。
+- 原始 HTML：渲染 README 中常见的 `<div align="center">` / `</div>` 居中容器、`<p>`、`<a>`、`<img>`（支持 `width`/`height`/`alt`）以及 `<b>` / `<strong>` / `<em>` / `<u>` / `<s>` / `<del>` / `<code>` / `<kbd>` / `<mark>` / `<sup>` / `<sub>` 等行内标签。
+- HTML `<img>` 使用与 Markdown 图片相同的相对路径、远程 URL 与本地 `/doc/` 解析，支持 `width`/`height`；加载失败时显示 `alt` 文本。Markdown 行内图片（例如徽章）使用行内布局，不再显示重复的 `alt` caption。
+- 所有原始 HTML 均经安全 allowlist 处理：不执行脚本，不保留 `on*` 事件属性、`style`、`iframe` 等危险内容；未支持的块标签会展开其子内容而不是显示原始标签。
 - 大纲、字数统计、Markdown 模式切换、自动换行。
 
 > 说明：实时预览仍然是“同一份源码上的排版层”。代码块和表格通过“编辑”按钮回到源码编辑，表格暂未实现逐单元格直接编辑；代码块和表格的块级渲染针对顶层块，嵌套在引用或列表中的块会回退到源码样式。
@@ -82,14 +87,15 @@
 | 能力 | 状态 |
 | --- | --- |
 | Markdown 实时预览 / 源码双模式 | ✅ 已实现 |
-| Markdown 代码块卡片（高亮、复制、编辑） | ✅ 本次新增 |
-| Markdown 表格渲染（表头、对齐、行内格式） | ✅ 本次新增；编辑需回到源码 |
+| Markdown 代码块卡片（高亮、复制、编辑） | ✅ 已实现 |
+| Markdown 表格渲染（表头、对齐、行内格式） | ✅ 已实现；编辑需回到源码 |
+| Markdown 原始 HTML（居中容器、行内格式、HTML 图片） | ✅ 已实现（安全 allowlist 清洗） |
 | TXT / LOG / 常见代码与配置文件 | ✅ 已实现 |
 | 查找替换、行号、折叠、多标签 | ✅ 已实现 |
 | UTF-8 / UTF-16 / GB18030 编码识别与保存 | ✅ 已按字节级用例验证 |
 | 图片预览（PNG/JPG/WebP/GIF 等） | ✅ 已实现 |
 | 大纲、主题、字号、自动换行 | ✅ 已实现 |
-| Windows 安装包、文件关联注册、卸载 | ✅ 本次新增（Inno Setup 7） |
+| Windows 安装包、文件关联注册、卸载 | ✅ 已提供（Inno Setup 7） |
 | PDF 预览 | ⏳ 规划中，目前提示后用系统程序打开 |
 | CSV / Office / 音视频 | ⏳ 未实现 |
 | 文件树 / 工作区 | ⏳ 当前不做，保持简洁 |
@@ -100,7 +106,10 @@
 
 - 文本文件上限 32 MB，图片文件上限 64 MB（避免大文件拖慢启动，后续可按需调整）。
 - 混合换行文件会按最多的换行风格归一化保存；常见单风格文件（全部 CRLF 或全部 LF）按原样保留。
-- 实时预览是“源码上的排版层”，不是完整的 Markdown AST 编辑器；因此脚注、数学公式、原始 HTML 渲染等不会做特殊渲染。
+- 实时预览是“源码上的排版层”，不是完整的 Markdown AST 编辑器；脚注、数学公式不会做特殊渲染，原始 HTML 仅安全渲染常见子集，`<table>`、`<details>` 等复杂 HTML 块不会完整还原。
+- 多行原始 HTML 块（行间没有空行分隔的 `<details>`、`<table>` 等）目前仍按源码显示；常见单行 HTML 标签、`<div align="...">` 容器和 `<img>` 已渲染。
+- 实时预览中的纯 `<div>` / `</div>` 容器标签行始终隐藏（不随光标显示源码），修改容器标签请切换到源码模式；`<img>`、`<p>` 等其他原始 HTML 行在被选中/点击时会恢复原始标签便于编辑。
+- 原始 HTML 的 `<a>` 当前只显示链接文本与 `title`，不触发页面跳转；`<script>`、`<style>`、`on*` 事件属性、`iframe` 等会被清洗。
 - 代码块与表格的块级渲染目前只处理顶层块；嵌套在引用或列表容器内的代码块/表格回退为源码样式显示，内容不丢失。
 - 代码块/表格卡片预扫描上限为 4 MB 文档；超过上限后回退为源码样式（仍可正常编辑；行内 Markdown 装饰继续生效）。
 - 表格暂不支持在卡片内直接修改单元格；点击卡片上的“编辑”或切换到源码模式即可修改。
@@ -224,7 +233,7 @@ pnpm run icon
 - **前端**：TypeScript + Vite + CodeMirror 6
   - 每个标签持有独立 `EditorView`，切换标签不丢失撤销状态
   - Markdown 实时预览通过 CodeMirror `StateField` 块级装饰（代码卡片/表格）与 `ViewPlugin` 行内装饰实现
-  - 单文件内嵌产物约 1.19 MB，前端无独立运行时，直接复用系统 WebView2
+  - 单文件内嵌产物约 1.20 MB，前端无独立运行时，直接复用系统 WebView2
 
 ### 为什么 Markdown 双模式不会重排格式
 
@@ -278,7 +287,15 @@ ShiroView/
 
 详细验证过程、环境、结果与残留风险见 [docs/verification.md](docs/verification.md)。
 
-本次更新在最终 Release 构建上的验证结果：
+最新一轮（Markdown 原始 HTML 与图片）验证结果：
+
+- `ShiroLauncher/README.zh.md` 在真实应用中的渲染验证 **19/19** 通过：HTML 容器/标签不再显示为源码，内容居中，8 张本地 HTML 图片（图标 + 7 张截图）全部加载并按 `width` 显示，4 张 Markdown 徽章作为无 caption 的行内图片加载成功；点击 HTML 图片可恢复源标签编辑，回到源码/实时预览均正确。
+- HTML 行内标签与安全清洗 **13/13** 通过：粗体、斜体、下划线、删除线、行内代码、链接文本正确显示；`<script>` 不执行，`on*` 事件属性、`javascript:` 链接和脚本/样式标签被清洗。
+- 独立 Markdown 图片与 ShiroView README 渲染 **6/6** 通过：独立图片保留块级展示与 caption；ShiroView README 的 HTML 图标与居中布局正常。
+- 14 组全量回归（上一轮 9 组旧回归 + 代码块/表格 56 条 + 原始 HTML 32 条）**173/173** 通过；加上独立图片用例，本轮共 **179** 条断言通过。
+- 安装包重建并复测：最终安装包约 7.1 MB；静默安装后安装目录中的 README、验证记录、HTML 截图均为最新版本，安装后的 exe 与 Release SHA-256 一致；49 个 `SupportedTypes`、49 个默认应用映射和安装后的启动均正常；静默卸载后目录与注册项清理干净。
+
+上一轮（代码块/表格与安装包）验证结果：
 
 - 新增 Markdown 断言 **56/56** 通过：
   - 代码块卡片、一键复制、语法高亮、文本可选、编辑与撤销、模式切换 23/23；
@@ -298,6 +315,7 @@ ShiroView/
 
 - PDF 预览（优先）
 - Markdown 表格单元格内直接编辑、嵌套在引用/列表中的块级渲染
+- 多行原始 HTML 块、`<details>` / `<table>` 等复杂 HTML 布局与 HTML 链接点击导航
 - 文件树 / 大纲增强、外部文件变更提示
 - 拖放打开文件、更多编码选择（如 Big5、Shift_JIS、EUC-KR）
 - CSV / Office / 音视频按需扩展
