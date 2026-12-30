@@ -122,6 +122,12 @@ double GetNumber(const JsonObject& object, const wchar_t* key, double fallback =
 
 std::filesystem::path DataFolder()
 {
+    wchar_t overrideFolder[32768]{};
+    const DWORD overrideLength = GetEnvironmentVariableW(
+        L"SHIROVIEW_USER_DATA", overrideFolder, static_cast<DWORD>(std::size(overrideFolder)));
+    if (overrideLength > 0 && overrideLength < std::size(overrideFolder))
+        return std::filesystem::path(overrideFolder);
+
     PWSTR raw = nullptr;
     const HRESULT result = SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &raw);
     std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> path(raw, CoTaskMemFree);
