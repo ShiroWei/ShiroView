@@ -204,7 +204,7 @@ warm user-data: cdp=486ms editorReady=879ms
 
 ### 复现与归因
 
-- 复现文件：`E:\WorkSpace\ShiroLauncher\README.zh.md`
+- 复现文件：ShiroLauncher 的 `README.zh.md`
 - 修复前证据：`verification/errors/2026-12-30-html-images.md`、`verification/errors/2026-12-30-html-image-evidence/`（`top.png`、`screenshots-section.png`、`top-probe.json`、`section-probe.json`）
 - 根因：
   - 实时预览只处理 Markdown `Image` 节点和代码块/表格，没有处理 Lezer 的 `HTMLBlock`/`HTMLTag`；
@@ -273,7 +273,7 @@ warm user-data: cdp=486ms editorReady=879ms
 
 ### 未执行的验证与原因
 
-- **机器级安装/卸载未在本会话实际执行。** 当前执行会话令牌未提升（`IsInRole(Administrator) = False`），虽然 `UP_weiwei` 在管理员组中，但 UAC 需要交互确认；没有自动批准或绕过 UAC。
+- **机器级安装/卸载未在本会话实际执行。** 当前执行会话令牌未提升（`IsInRole(Administrator) = False`），账号虽在管理员组中，但 UAC 需要交互确认；没有自动批准或绕过 UAC。
 - 因此以下项目仍需人工在桌面会话中执行安装包验证：
   - 安装包启动时出现 UAC 提权提示，确认后默认目录显示 `C:\Program Files\ShiroView`；
   - 安装后 `HKLM\Software\Classes\ShiroView.Document`、`HKLM\Software\Classes\Applications\ShiroView.exe\SupportedTypes`、`HKLM\Software\ShiroView\Capabilities\FileAssociations` 等项存在；
@@ -470,7 +470,7 @@ warm user-data: cdp=486ms editorReady=879ms
 
 ## 第十一轮验证：HTML 预览本地另存网页修复（2026-12-31）
 
-用户反馈 `D:\Users\UP_weiwei\Downloads\总览 · CNM-API.html` 在浏览器中正常，在 ShiroView 的 HTML 预览中明显不对（额度紧张，要求只做必要修复）。被测分支：`fix/cnm-html-preview`。
+用户反馈本地另存的 `总览 · CNM-API.html` 在浏览器中正常，在 ShiroView 的 HTML 预览中明显不对，要求只做必要修复。被测分支：`fix/cnm-html-preview`。
 
 ### 根因
 
@@ -511,11 +511,11 @@ warm user-data: cdp=486ms editorReady=879ms
 
 ## 第十二轮验证：安装/升级 Files in Use 提示修复（2026-12-31）
 
-用户在安装时截图反馈 Inno Setup 的“正在准备安装”页面反复列出 **Windows 资源管理器** 正在使用将被更新的文件，额度紧张，要求只修这个麻烦。被测分支：`fix/installer-files-in-use`。
+用户在安装时截图反馈 Inno Setup 的“正在准备安装”页面反复列出 **Windows 资源管理器** 正在使用将被更新的文件，要求只修这个问题。被测分支：`fix/installer-files-in-use`。
 
 ### 根因
 
-- 本机已安装 ShiroView 0.5.0（`D:\Program Files\ShiroView`）；实测 Explorer 进程已加载 `D:\Program Files\ShiroView\ShiroViewIcon.dll`；用 Windows Restart Manager 注册现有 DLL、EXE 和 33 个 `.ico` 后，返回占用进程为 `Windows 资源管理器`。该 DLL 是注册在 `ShiroView.Document` 与 `Applications\ShiroView.exe` 的 ShellEx IconHandler，Explorer 会把它常驻加载。
+- 测试机已安装 ShiroView 0.5.0；实测 Explorer 进程已加载安装目录中的 `ShiroViewIcon.dll`；用 Windows Restart Manager 注册现有 DLL、EXE 和 33 个 `.ico` 后，返回占用进程为 `Windows 资源管理器`。该 DLL 是注册在 `ShiroView.Document` 与 `Applications\ShiroView.exe` 的 ShellEx IconHandler，Explorer 会把它常驻加载。
 - 安装器此前把 `ShiroViewIcon.dll` 以固定文件名写入 `{app}`，并把 CLSID 的 `InprocServer32` 指向该固定路径。每次安装/升级都要覆盖这个 Explorer 正在使用的 DLL，Inno Setup 的 Restart Manager 检查因此每次弹出 Files in Use；用户选择“自动关闭应用程序”后 Explorer 会被结束并重启。
 - 现有 `CloseApplications=yes` 检查所有默认扩展名（含 DLL），而 `ShiroView.exe` 在升级时通常未运行，因此唯一被检测到的应用就是 Explorer。
 
@@ -528,7 +528,7 @@ warm user-data: cdp=486ms editorReady=879ms
 
 ### 验证结果
 
-- 基线与占用取证：Explorer 模块列表包含 `D:\Program Files\ShiroView\ShiroViewIcon.dll`；Restart Manager 对现有图标 DLL/EXE/ICO 返回 `Windows 资源管理器`。证据日志：`verification/round12/in-use.log`。
+- 基线与占用取证：Explorer 模块列表包含安装目录中的 `ShiroViewIcon.dll`；Restart Manager 对现有图标 DLL/EXE/ICO 返回 `Windows 资源管理器`。证据日志：`verification/round12/in-use.log`。
 - 安装器定向检查：版本化 `DestName`、`InprocServer32` 版本化路径、不再出现未版本化 `ValueData: "{app}\ShiroViewIcon.dll"`、`CloseApplicationsFilter=*.exe`、`CloseApplications=yes`、ShellEx/CLSID 保留。日志：`verification/round12/installer-check.log`。
 - `pnpm run typecheck` 通过；完整 `.\build.ps1 -Configuration Release -Installer` 通过，生成 `out\installer\ShiroView-0.5.2-Setup.exe`。日志：`verification/round12/build.log`。
 - 无文件启动版本检查：`ShiroView 0.5.2`，无页面错误。日志：`verification/round12/version.log`。

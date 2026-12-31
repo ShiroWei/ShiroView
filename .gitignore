@@ -1,10 +1,38 @@
+# Visual Studio / IDE
 .vs/
-/out/
-/packages/
-/verification/
-node_modules/
-src/web/dist/
 *.user
 *.suo
+*.VC.db
+*.VC.opendb
+ipch/
+
+# Build outputs, downloaded SDK caches and web dependencies
+out/
+/packages/
+node_modules/
+src/web/dist/
+*.tsbuildinfo
+
+# Local verification logs and evidence (kept on disk, not published)
+/verification/
+
+# Local release artifacts (kept on disk for GitHub Releases, never committed)
+release/
+Release/
+
+# Local secrets / certificates
+.env
+.env.*
+*.env
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# OS / tooling noise
 .DS_Store
 Thumbs.db
+desktop.ini
+npm-debug.log*
+pnpm-debug.log*
