@@ -50,6 +50,10 @@
 
 <img src="docs/screenshots/html-readme.png" alt="HTML README 渲染" width="520">
 
+**HTML 预览**
+
+<img src="docs/screenshots/html-preview.png" alt="HTML 预览" width="520">
+
 **Markdown 源码模式**
 
 <img src="docs/screenshots/markdown-source.png" alt="Markdown 源码模式" width="520">
@@ -65,6 +69,18 @@
 **图片预览**
 
 <img src="docs/screenshots/image.png" alt="图片预览" width="520">
+
+**PDF 阅读**
+
+<img src="docs/screenshots/pdf-reader.png" alt="PDF 阅读" width="520">
+
+**EPUB 阅读**
+
+<img src="docs/screenshots/epub-reader.png" alt="EPUB 阅读" width="520">
+
+**偏好设置**
+
+<img src="docs/screenshots/preferences.png" alt="偏好设置" width="520">
 
 </div>
 

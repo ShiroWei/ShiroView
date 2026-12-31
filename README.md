@@ -50,6 +50,10 @@
 
 <img src="docs/screenshots/html-readme.png" alt="HTML README rendering" width="520">
 
+**HTML preview**
+
+<img src="docs/screenshots/html-preview.png" alt="HTML preview" width="520">
+
 **Markdown source mode**
 
 <img src="docs/screenshots/markdown-source.png" alt="Markdown source mode" width="520">
@@ -65,6 +69,18 @@
 **Image preview**
 
 <img src="docs/screenshots/image.png" alt="Image preview" width="520">
+
+**PDF reader**
+
+<img src="docs/screenshots/pdf-reader.png" alt="PDF reader" width="520">
+
+**EPUB reader**
+
+<img src="docs/screenshots/epub-reader.png" alt="EPUB reader" width="520">
+
+**Preferences**
+
+<img src="docs/screenshots/preferences.png" alt="Preferences" width="520">
 
 </div>
 
