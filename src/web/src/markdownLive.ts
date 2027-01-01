@@ -366,8 +366,10 @@ function appendHtmlChildren(source: Node, target: Node, context: HtmlRenderConte
     if (name === 'a') {
       const link = document.createElement('span');
       link.className = 'cm-md-link cm-md-html-link';
-      const href = element.getAttribute('href');
-      const title = element.getAttribute('title') ?? href ?? '';
+      const href = element.getAttribute('href') ?? '';
+      link.dataset.href = href;
+      link.setAttribute('role', 'link');
+      const title = element.getAttribute('title') ?? href;
       if (title)
         link.title = title;
       appendHtmlChildren(element, link, context);
@@ -788,6 +790,7 @@ function appendInlineMarkdown(parent: HTMLElement, text: string): void {
       const url = token.slice(urlStart, -1);
       const link = document.createElement('span');
       link.className = 'md-table-link';
+      link.dataset.href = url;
       link.title = url;
       appendInlineMarkdown(link, token.slice(1, linkStart));
       parent.appendChild(link);
@@ -968,7 +971,7 @@ class TableBlockWidget extends WidgetType {
   }
 
   ignoreEvent(): boolean {
-    return true;
+    return false;
   }
 }
 

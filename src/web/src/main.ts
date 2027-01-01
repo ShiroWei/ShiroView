@@ -1714,6 +1714,81 @@ class ShiroViewApp {
     return `${WEB_ORIGIN}/doc/${tab.dirToken}/${encoded}${suffix}`;
   }
 
+  private openMarkdownLink(tab: Tab, href: string): void {
+    const raw = href.trim();
+    if (!raw)
+      return;
+    if (/^(https?:|mailto:)/i.test(raw)) {
+      postHost('openExternal', { url: raw });
+      return;
+    }
+    if (raw.startsWith('//')) {
+      postHost('openExternal', { url: `https:${raw}` });
+      return;
+    }
+    if (raw.startsWith('#')) {
+      this.scrollMarkdownAnchor(tab, raw.slice(1));
+      return;
+    }
+    const scheme = raw.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase();
+    if (scheme && scheme !== 'file') {
+      this.toast('不支持这种链接协议。', 'info', 1600);
+      return;
+    }
+    if (!tab.path) {
+      this.toast('当前文档尚未保存，无法打开相对链接。', 'info', 1800);
+      return;
+    }
+    let url: URL;
+    try {
+      url = new URL(raw, `file:///${tab.path.replace(/\\/g, '/')}`);
+    } catch {
+      this.toast('无法解析这个链接。', 'info', 1600);
+      return;
+    }
+    if (url.protocol !== 'file:') {
+      this.toast('不支持这种链接协议。', 'info', 1600);
+      return;
+    }
+    let pathname = url.pathname;
+    try {
+      pathname = decodeURIComponent(pathname);
+    } catch {
+      // Keep the encoded pathname when decoding fails.
+    }
+    if (/^\/[A-Za-z]:\//.test(pathname))
+      pathname = pathname.slice(1);
+    const target = pathname.replace(/\//g, '\\');
+    if (!target) {
+      this.toast('无法解析这个链接。', 'info', 1600);
+      return;
+    }
+    void this.openPath(target, true);
+  }
+
+  private scrollMarkdownAnchor(tab: Tab, rawAnchor: string): void {
+    let anchor = rawAnchor;
+    try {
+      anchor = decodeURIComponent(anchor);
+    } catch {
+      // Keep the raw anchor when decoding fails.
+    }
+    const slug = (value: string): string => value.trim().toLowerCase()
+      .replace(/[^\p{L}\p{N}\s-]/gu, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-');
+    const wanted = slug(anchor);
+    if (!wanted)
+      return;
+    const headings = tab.pane.querySelectorAll<HTMLElement>('.cm-md-heading, .cm-md-html-heading');
+    for (const heading of headings) {
+      if (slug(heading.textContent ?? '') === wanted) {
+        heading.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        return;
+      }
+    }
+  }
+
   private createTextTab(file: OpenedFile, id: string, name: string, path: string | null): Tab {
     const language: LanguageId = file.kind === 'markdown' ? 'markdown' : detectLanguage(name);
     const pane = el('div', 'tab-pane');
@@ -1755,7 +1830,7 @@ class ShiroViewApp {
       indentSize: this.indentSize,
       resolveImage: (source, alt) => this.resolveImage(tab, source, alt),
       copyText: (text) => this.copyTextToClipboard(text),
-      openExternal: (url) => postHost('openExternal', { url }),
+      openLink: (url) => this.openMarkdownLink(tab, url),
       onUpdate: (update) => this.onEditorUpdate(tab, update),
     });
     tab.savedDoc = tab.editor.view.state.doc;

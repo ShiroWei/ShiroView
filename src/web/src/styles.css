@@ -2350,6 +2350,7 @@ kbd {
 }
 
 .editor-host.rich-markdown .cm-md-link {
+  cursor: pointer;
   color: var(--md-link);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--md-link) 45%, transparent);
@@ -2636,6 +2637,7 @@ kbd {
 }
 
 .editor-host.rich-markdown .cm-md-table .md-table-link {
+  cursor: pointer;
   color: var(--md-link);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--md-link) 45%, transparent);

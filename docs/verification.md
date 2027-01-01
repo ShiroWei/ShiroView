@@ -1,7 +1,7 @@
 # ShiroView 验证记录
 
 验证日期：2026-12-30 至 2027-01-01
-验证对象：ShiroView 0.6.0（历轮为 0.1.0 至 0.5.2），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons`、第八轮 `feat/html-preview`、第九轮 `feat/reader-shell-icons`、第十轮 `feat/preferences-settings`、第十一轮 `fix/cnm-html-preview`、第十二轮 `fix/installer-files-in-use`、第十三轮至第二十四轮 `feat/video-player`
+验证对象：ShiroView 0.6.0（历轮为 0.1.0 至 0.5.2），首轮 `feat/first-preview`、第二轮 `feat/markdown-blocks-and-installer`、第三轮 `feat/markdown-html-images`、第四轮 `fix/installer-machine-scope`、第五轮 `feat/image-wheel-zoom`、第六轮 `feat/image-pan-formats`、第七轮 `feat/file-type-icons`、第八轮 `feat/html-preview`、第九轮 `feat/reader-shell-icons`、第十轮 `feat/preferences-settings`、第十一轮 `fix/cnm-html-preview`、第十二轮 `fix/installer-files-in-use`、第十三轮至第二十五轮 `feat/video-player`
 
 > 本文件保留前几轮验证记录；第三轮（Markdown 原始 HTML 与图片渲染）、第四轮（安装包机器级安装）、第五轮（图片预览滚轮缩放）与第六轮（图片拖拽平移与格式适配）的记录见文末。
 >
@@ -30,6 +30,7 @@
 > 第二十二轮（`feat/video-player`，0.6.0）将 MIT、第三方声明及 FFmpeg/hls.js/WebView2/epub.js/localforage/Inno 许可原文编入 exe 资源，并新增“帮助 → 第三方许可”窗口；GPLv3 源码提供义务仍需另满足。
 > 第二十三轮（`feat/video-player`，0.6.0）改为 B 方案：发布包不再包含 `ffmpeg.exe`，移除 FFmpeg 许可资源；保留可选的外部 FFmpeg 检测（应用目录 / PATH / `SHIROVIEW_FFMPEG`）和缺少组件时的安装引导。
 > 第二十四轮（`feat/video-player`，0.6.0）发布前合规与仓库卫生审计：补齐第三方版权/ISC/Zlib 许可、替换 README 截图为自生成媒体、扩充忽略规则并核对发布包不含 FFmpeg。
+> 第二十五轮（`feat/video-player`，0.6.0）修复 README 相对链接：Markdown 内联链接、表格链接和原始 HTML `<a>` 可在应用内跳转，源码模式保留 Ctrl+点击。
 
 ## 环境
 
@@ -879,3 +880,25 @@ warm user-data: cdp=486ms editorReady=879ms
 ### 残余说明
 
 本审计是工程层面的发布前检查，不构成法律意见。运行时第三方组件均为 MIT / BSD-2-Clause / Apache-2.0 / ISC / Zlib（以及 Microsoft WebView2 SDK 与 Inno Setup 各自条款）；第三方许可/版权文本已随 exe 和发布包保留。正式商业分发前如需更严格审查，建议由发布者按实际分发范围复核。
+
+
+## 第二十五轮：Markdown 相对链接跳转（0.6.0，2027-01-01）
+
+被测分支：`feat/video-player`。问题现场：README 顶部的 `<a href="README.zh.md">简体中文</a>` 点击后仍停留在 `README.md`；复现日志 `verification/video-round15/markdown-links-before.log`。
+
+### 调整
+
+- `ShiroEditor` 将外部链接回调扩展为 `openLink`；实时预览中的普通 Markdown 链接单次点击即可打开，源码模式保留 Ctrl/Cmd+点击。
+- `openMarkdownLink` 以当前文件目录为基准解析相对路径（支持 `../`、`./`、空格/百分号编码），本地文件通过宿主 `openPath` 打开；HTTP(S)/mailto 交给系统；同时支持 `#` 标题锚点的近似滚动。
+- Markdown 表格链接和原始 HTML `<a>` 的渲染结果写入 `data-href`；表格 widget 允许鼠标事件进入编辑器，因此表格内链接也可点击；HTML 片段继续支持。
+- 增加链接指针样式；README、开发文档、Release notes 同步说明。
+
+### 验证
+
+- `test-markdown-links-round25.mjs` **2/2**：README 顶部“简体中文”跳转到 `README.zh.md`，无页面错误；日志 `verification/video-round15/markdown-links.log`。
+- `test-markdown-links-fixture-round25.mjs` **4/4**：表格链接跳转 `THIRD_PARTY_NOTICES.md`、普通 Markdown 相对链接跳转 `README.md`、原始 HTML 锚点跳转 `README.zh.md`，无页面错误；日志 `verification/video-round15/markdown-links-fixture.log`。
+
+### 未覆盖
+
+- 页内锚点采用标题文本近似匹配，尚未按 GitHub 的精确 slug 规则处理重复标题和复杂标点。
+- 相对链接仅对已保存的本地文件生效；未保存文档会提示先保存。

@@ -24,7 +24,7 @@
 
 ## ✨ Features
 
-- **Markdown Live Preview** — Markdown opens in a clean rich view with headings, lists, tasks, links, images, raw HTML, code blocks and tables.
+- **Markdown Live Preview** — Markdown opens in a clean rich view with headings, lists, tasks, links, images, raw HTML, code blocks and tables. Relative links, table links and raw HTML anchors open local files in ShiroView; external links open in the browser.
 - **Markdown Source Mode** — Switch between live preview and source with `Ctrl+Shift+M`. Both modes edit the same document, so cursor and undo history are preserved and saving never reformats the Markdown.
 - **Code Cards & Tables** — Fenced code blocks render as syntax-highlighted cards with selectable text, a copy button and a source-edit button. Tables render with headers, alignment and inline formatting.
 - **HTML READMEs** — Raw HTML used by README layouts, including centered containers, inline styling and `<img>` tags, renders safely. Relative images and `width`/`height` attributes are supported.
