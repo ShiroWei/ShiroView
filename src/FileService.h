@@ -47,9 +47,11 @@ std::wstring Base64Encode(const std::vector<uint8_t>& data);
 bool IsMarkdownExtension(const std::string& extension);
 bool ImageMimeForExtension(const std::string& extension, std::string& mime);
 bool BookMimeForExtension(const std::string& extension, std::string& mime);
+bool VideoMimeForExtension(const std::string& extension, std::string& mime);
 bool WebAssetMimeForExtension(const std::string& extension, std::string& mime);
 bool IsImagePath(const std::filesystem::path& path);
 bool IsPdfPath(const std::filesystem::path& path);
+bool IsVideoPath(const std::filesystem::path& path);
 bool ReadBinaryFile(const std::filesystem::path& path, uint64_t limit, std::vector<uint8_t>& out,
     std::string& error, std::string& errorCode);
 } // namespace shiro

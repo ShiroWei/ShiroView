@@ -320,6 +320,33 @@ bool BookMimeForExtension(const std::string& extension, std::string& mime)
     return true;
 }
 
+bool VideoMimeForExtension(const std::string& extension, std::string& mime)
+{
+    if (extension == ".mp4" || extension == ".m4v")
+        mime = "video/mp4";
+    else if (extension == ".webm")
+        mime = "video/webm";
+    else if (extension == ".mkv")
+        mime = "video/x-matroska";
+    else if (extension == ".mov")
+        mime = "video/quicktime";
+    else if (extension == ".avi")
+        mime = "video/x-msvideo";
+    else if (extension == ".wmv")
+        mime = "video/x-ms-wmv";
+    else if (extension == ".flv")
+        mime = "video/x-flv";
+    else if (extension == ".mpg" || extension == ".mpeg")
+        mime = "video/mpeg";
+    else if (extension == ".ogv")
+        mime = "video/ogg";
+    else if (extension == ".m3u8")
+        mime = "application/vnd.apple.mpegurl";
+    else
+        return false;
+    return true;
+}
+
 bool WebAssetMimeForExtension(const std::string& extension, std::string& mime)
 {
     if (extension == ".html" || extension == ".htm" || extension == ".xhtml")
@@ -340,10 +367,34 @@ bool WebAssetMimeForExtension(const std::string& extension, std::string& mime)
         mime = "font/otf";
     else if (extension == ".eot")
         mime = "application/vnd.ms-fontobject";
-    else if (extension == ".mp4")
+    else if (extension == ".mp4" || extension == ".m4v")
         mime = "video/mp4";
     else if (extension == ".webm")
         mime = "video/webm";
+    else if (extension == ".mkv")
+        mime = "video/x-matroska";
+    else if (extension == ".mov")
+        mime = "video/quicktime";
+    else if (extension == ".avi")
+        mime = "video/x-msvideo";
+    else if (extension == ".wmv")
+        mime = "video/x-ms-wmv";
+    else if (extension == ".flv")
+        mime = "video/x-flv";
+    else if (extension == ".mpg" || extension == ".mpeg")
+        mime = "video/mpeg";
+    else if (extension == ".ogv")
+        mime = "video/ogg";
+    else if (extension == ".m3u8")
+        mime = "application/vnd.apple.mpegurl";
+    else if (extension == ".ts")
+        mime = "video/mp2t";
+    else if (extension == ".m4s")
+        mime = "video/iso.segment";
+    else if (extension == ".aac")
+        mime = "audio/aac";
+    else if (extension == ".vtt")
+        mime = "text/vtt";
     else if (extension == ".mp3")
         mime = "audio/mpeg";
     else if (extension == ".wav")
@@ -364,6 +415,12 @@ bool IsImagePath(const std::filesystem::path& path)
 bool IsPdfPath(const std::filesystem::path& path)
 {
     return ExtensionOf(path) == ".pdf";
+}
+
+bool IsVideoPath(const std::filesystem::path& path)
+{
+    std::string mime;
+    return VideoMimeForExtension(ExtensionOf(path), mime);
 }
 
 std::string EncodingLabel(std::string_view encoding, bool bom)

@@ -54,7 +54,7 @@ export interface ShiroEditorOptions {
   indentSize: number | null;
   resolveImage: (source: string, alt: string) => string | null;
   copyText: (text: string) => Promise<boolean>;
-  openExternal: (url: string) => void;
+  openLink: (url: string) => void;
   onUpdate: (update: ViewUpdate) => void;
 }
 
@@ -219,7 +219,20 @@ export class ShiroEditor {
   }
 
   private handleMouseDown(event: MouseEvent, view: EditorView): boolean {
-    if (!(event.ctrlKey || event.metaKey) || event.button !== 0)
+    if (event.button !== 0)
+      return false;
+    const modifier = event.ctrlKey || event.metaKey;
+    const rich = this.rich;
+    const target = event.target instanceof Element
+      ? event.target.closest<HTMLElement>('.cm-md-html-link, .md-table-link')
+      : null;
+    const targetHref = target?.dataset.href;
+    if (targetHref && (rich || modifier)) {
+      event.preventDefault();
+      this.options.openLink(targetHref);
+      return true;
+    }
+    if (!rich && !modifier)
       return false;
     const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
     if (position == null)
@@ -227,12 +240,9 @@ export class ShiroEditor {
     const url = findLinkAt(view, position);
     if (!url)
       return false;
-    if (/^(https?:|mailto:)/i.test(url)) {
-      event.preventDefault();
-      this.options.openExternal(url);
-      return true;
-    }
-    return false;
+    event.preventDefault();
+    this.options.openLink(url);
+    return true;
   }
 
   setMarkdownRich(rich: boolean): void {

@@ -45,7 +45,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>Advapi32.lib;Comctl32.lib;Crypt32.lib;Dwmapi.lib;Gdi32.lib;Ole32.lib;OleAut32.lib;Shell32.lib;Shlwapi.lib;User32.lib;WebView2LoaderStatic.lib;WindowsApp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>Advapi32.lib;Comctl32.lib;Crypt32.lib;Dwmapi.lib;Gdi32.lib;Mmdevapi.lib;Ole32.lib;OleAut32.lib;Shell32.lib;Shlwapi.lib;User32.lib;WebView2LoaderStatic.lib;WindowsApp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>..\packages\Microsoft.Web.WebView2.1.0.4402.50\build\native\x64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
@@ -53,11 +53,13 @@
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="FileService.cpp" />
+    <ClCompile Include="AudioSessionBranding.cpp" />
     <ClInclude Include="FileService.h" />
+    <ClInclude Include="AudioSessionBranding.h" />
     <ClInclude Include="resource.h" />
     <Manifest Include="app.manifest" />
     <ResourceCompile Include="ShiroView.rc">
-      <AdditionalInputs>web\dist\index.html;ShiroView.ico;%(AdditionalInputs)</AdditionalInputs>
+      <AdditionalInputs>web\dist\index.html;ShiroView.ico;..\THIRD_PARTY_NOTICES.md;..\LICENSE;..\third_party\hlsjs\LICENSE.txt;..\third_party\webview2\LICENSE.txt;..\third_party\webview2\NOTICE.txt;..\third_party\epubjs\LICENSE.txt;..\third_party\localforage\LICENSE.txt;..\third_party\inno\LICENSE.txt;%(AdditionalInputs)</AdditionalInputs>
     </ResourceCompile>
     <Image Include="ShiroView.ico" />
     <None Include="packages.config" />

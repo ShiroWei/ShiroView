@@ -3,3 +3,13 @@
 
 IDI_SHIROVIEW ICON "ShiroView.ico"
 IDR_WEB_INDEX RCDATA "web\\dist\\index.html"
+
+// License and third-party notice texts embedded in the executable.
+IDR_LICENSE_NOTICES RCDATA "..\\THIRD_PARTY_NOTICES.md"
+IDR_LICENSE_MIT RCDATA "..\\LICENSE"
+IDR_LICENSE_HLSJS RCDATA "..\\third_party\\hlsjs\\LICENSE.txt"
+IDR_LICENSE_WEBVIEW2 RCDATA "..\\third_party\\webview2\\LICENSE.txt"
+IDR_LICENSE_WEBVIEW2_NOTICE RCDATA "..\\third_party\\webview2\\NOTICE.txt"
+IDR_LICENSE_EPUBJS RCDATA "..\\third_party\\epubjs\\LICENSE.txt"
+IDR_LICENSE_LOCALFORAGE RCDATA "..\\third_party\\localforage\\LICENSE.txt"
+IDR_LICENSE_INNO RCDATA "..\\third_party\\inno\\LICENSE.txt"
