@@ -36,7 +36,8 @@ export type LanguageId =
   | 'dockerfile'
   | 'image'
   | 'pdf'
-  | 'epub';
+  | 'epub'
+  | 'video';
 
 export type EncodingId = 'utf-8' | 'utf-16le' | 'utf-16be' | 'gb18030' | 'ansi';
 export type EolId = 'crlf' | 'lf' | 'cr';
@@ -45,7 +46,7 @@ export interface OpenedFile {
   id: string;
   path: string;
   name: string;
-  kind: 'markdown' | 'text' | 'image' | 'pdf' | 'epub';
+  kind: 'markdown' | 'text' | 'image' | 'pdf' | 'epub' | 'video';
   content?: string;
   dataUrl?: string;
   mime?: string;
@@ -55,6 +56,20 @@ export interface OpenedFile {
   bom?: boolean;
   eol?: EolId;
   dirToken?: string;
+  playlist?: string[];
+}
+
+export type FileListKind = 'image' | 'video' | 'pdf' | 'epub' | 'text' | 'other' | 'folder';
+
+export interface FileListEntry {
+  path: string;
+  name: string;
+  kind: FileListKind;
+}
+
+export interface FolderListing {
+  directory: string;
+  entries: FileListEntry[];
 }
 
 export interface ImageState {
@@ -65,6 +80,8 @@ export interface ImageState {
   fit: boolean;
   width: number;
   height: number;
+  playlist: string[];
+  index: number;
 }
 
 export interface BookState {
@@ -73,11 +90,18 @@ export interface BookState {
   chapter?: string;
 }
 
+export interface VideoState {
+  size: number;
+  mime: string;
+  playlist: string[];
+  index: number;
+}
+
 export interface Tab {
   id: string;
   path: string | null;
   name: string;
-  kind: 'markdown' | 'text' | 'image' | 'pdf' | 'epub';
+  kind: 'markdown' | 'text' | 'image' | 'pdf' | 'epub' | 'video';
   language: LanguageId;
   markdownRich: boolean;
   htmlPreview?: boolean;
@@ -94,6 +118,7 @@ export interface Tab {
   savedMeta: string;
   image?: ImageState;
   book?: BookState;
+  video?: VideoState;
   dispose?: () => void;
   words: number;
   chars: number;

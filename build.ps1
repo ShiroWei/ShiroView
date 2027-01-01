@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$appVersion = '0.5.2'
+$appVersion = '0.6.0'
 $webViewVersion = '1.0.4402.50'
 $webViewFolder = Join-Path $root "packages\Microsoft.Web.WebView2.$webViewVersion"
 $webProject = Join-Path $root 'src\web'
@@ -108,6 +108,14 @@ try {
     $exe = Join-Path $root "out\x64\$Configuration\ShiroView.exe"
     Write-Host "构建完成：$exe"
 
+    # FFmpeg is an optional, user-installed component. Do not bundle it, and remove
+    # stale copies so portable packaging cannot accidentally include it.
+    $ffmpeg = Join-Path $root "out\x64\$Configuration\ffmpeg.exe"
+    if (Test-Path $ffmpeg) {
+        Remove-Item -LiteralPath $ffmpeg -Force
+        Write-Host "已移除开发输出中的旧 ffmpeg.exe（FFmpeg 不随包分发）"
+    }
+
     Write-Host '正在构建资源管理器图标处理器 ...'
     & $msbuild (Join-Path $root 'src\ShiroViewIcon.vcxproj') "/p:Configuration=$Configuration" '/p:Platform=x64' /m /nologo /v:minimal
     if ($LASTEXITCODE -ne 0) { throw '图标处理器构建失败。' }
@@ -121,8 +129,9 @@ try {
         }
         $iscc = Find-Iscc -Explicit $IsccPath
         $iss = Join-Path $root 'installer\ShiroView.iss'
-        Write-Host '正在构建安装包 ...'
-        & $iscc '/Qp' "/DMyAppVersion=$appVersion" $iss
+        $iconBuildId = (Get-FileHash $iconDll -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant()
+        Write-Host "正在构建安装包（图标处理器摘要 $iconBuildId） ..."
+        & $iscc '/Qp' "/DMyAppVersion=$appVersion" "/DMyIconBuildId=$iconBuildId" $iss
         if ($LASTEXITCODE -ne 0) { throw '安装包构建失败。' }
         $setup = Join-Path $root "out\installer\ShiroView-$appVersion-Setup.exe"
         if (-not (Test-Path $setup)) { throw "安装包未生成：$setup" }

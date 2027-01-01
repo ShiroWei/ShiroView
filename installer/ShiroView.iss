@@ -1,10 +1,13 @@
 ; ShiroView Windows 安装包（Inno Setup 7）
 ; 构建： build.ps1 -Configuration Release -Installer
-; 输出： out\installer\ShiroView-0.5.2-Setup.exe
+; 输出： out\installer\ShiroView-0.6.0-Setup.exe
 
 #define MyAppName "ShiroView"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.5.2"
+  #define MyAppVersion "0.6.0"
+#endif
+#ifndef MyIconBuildId
+  #define MyIconBuildId "local"
 #endif
 #define MyAppPublisher "Shiro_Wei"
 
@@ -37,25 +40,34 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern dynamic
 CloseApplications=yes
-; 图标处理器已按版本命名，不再原地覆盖 Explorer 加载的 DLL；Restart Manager 只需检查正在运行的 ShiroView.exe。
+; 图标处理器按版本和内容摘要命名，安装时只创建不存在的新文件，不覆盖 Explorer 已加载的旧 DLL。
 CloseApplicationsFilter=*.exe
 RestartApplications=no
 ChangesAssociations=yes
-UsePreviousAppDir=no
+; 检测到同一 AppId 的旧安装时沿用旧目录并跳过目录页；没有旧安装时仍可正常选择目录。
+UsePreviousAppDir=yes
+DisableDirPage=auto
 UsePreviousTasks=yes
 
 [Languages]
 Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
-Name: "associations"; Description: "为所有用户把 ShiroView 加入“打开方式”和 Windows 默认应用列表（推荐）"; GroupDescription: "Windows 集成："
-Name: "contextmenu"; Description: "为所有用户添加文件右键菜单“用 ShiroView 打开”（Windows 11 位于“显示更多选项”）"; GroupDescription: "Windows 集成："
-Name: "desktopicon"; Description: "为所有用户创建桌面快捷方式"; GroupDescription: "附加快捷方式："; Flags: unchecked
+Name: "associations"; Description: "常用格式关联 — 加入“打开方式”和默认应用列表（不勾选：不改现有打开方式）"; GroupDescription: "按需选择（其余组件会自动安装）："
+Name: "contextmenu"; Description: "文件右键菜单 — 添加“用 ShiroView 打开”（不勾选：不添加到右键菜单）"; GroupDescription: "按需选择（其余组件会自动安装）："
+Name: "desktopicon"; Description: "桌面快捷方式 — 在桌面创建快捷方式（不勾选：仍可从开始菜单启动）"; GroupDescription: "快捷方式："; Flags: unchecked
+
+[Messages]
+WizardSelectTasks=选择安装选项
+SelectTasksDesc=只保留常用选项，其余组件会自动安装。
+SelectTasksLabel2=按需选择以下常用功能；不勾选也不会影响基础使用，完成后点击“下一步”。
+FinishedLabel=ShiroView 已安装完成。可以直接双击文件打开，或从开始菜单启动。默认应用设置不会自动打开；需要时请勾选下方的“打开 Windows 默认应用设置”，或稍后运行开始菜单中的“ShiroView 默认应用设置”。
+FinishedLabelNoIcons=ShiroView 已安装完成。可以直接双击文件打开，或从开始菜单启动。默认应用设置不会自动打开；需要时请勾选下方的“打开 Windows 默认应用设置”，或稍后运行开始菜单中的“ShiroView 默认应用设置”。
 
 [Files]
 Source: "..\out\x64\Release\ShiroView.exe"; DestDir: "{app}"; Flags: ignoreversion
-; 图标处理器按版本文件名部署：升级时不覆盖 Explorer 已加载的旧 ShiroViewIcon.dll。
-Source: "..\out\x64\Release\ShiroViewIcon.dll"; DestDir: "{app}"; DestName: "ShiroViewIcon-{#MyAppVersion}.dll"; Flags: ignoreversion
+; 文件名包含版本和图标 DLL 的 SHA-256 前 16 位；onlyifdoesntexist 保证同内容重装时不会尝试覆盖 Explorer 正在使用的文件。
+Source: "..\out\x64\Release\ShiroViewIcon.dll"; DestDir: "{app}"; DestName: "ShiroViewIcon-{#MyAppVersion}-{#MyIconBuildId}.dll"; Flags: onlyifdoesntexist
 Source: "..\installer\icons\*"; DestDir: "{app}\file-icons"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.zh.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -67,6 +79,7 @@ Source: "..\third_party\webview2\*"; DestDir: "{app}\third_party\webview2"; Flag
 Source: "..\third_party\inno\*"; DestDir: "{app}\third_party\inno"; Flags: ignoreversion
 Source: "..\third_party\epubjs\*"; DestDir: "{app}\third_party\epubjs"; Flags: ignoreversion
 Source: "..\third_party\localforage\*"; DestDir: "{app}\third_party\localforage"; Flags: ignoreversion
+Source: "..\third_party\hlsjs\*"; DestDir: "{app}\third_party\hlsjs"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\ShiroView"; Filename: "{app}\ShiroView.exe"; IconFilename: "{app}\ShiroView.exe"; Comment: "启动 ShiroView"
@@ -75,8 +88,8 @@ Name: "{autodesktop}\ShiroView"; Filename: "{app}\ShiroView.exe"; IconFilename: 
 
 [Run]
 Filename: "{app}\ShiroView.exe"; Description: "启动 ShiroView"; Flags: nowait postinstall skipifsilent runasoriginaluser
-Filename: "{app}\ShiroView.exe"; Parameters: "--open-default-apps"; Description: "打开 Windows 默认应用设置（将 ShiroView 设为 Markdown 等文件的默认程序）"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: associations
-Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden waituntilterminated postinstall skipifsilent runasoriginaluser skipifdoesntexist
+Filename: "{app}\ShiroView.exe"; Parameters: "--open-default-apps"; Description: "打开 Windows 默认应用设置（可选；将 ShiroView 设为 Markdown 等文件的默认程序）"; Flags: nowait postinstall skipifsilent runasoriginaluser unchecked; Tasks: associations
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Description: "刷新资源管理器图标缓存"; Flags: runhidden waituntilterminated postinstall skipifsilent runasoriginaluser skipifdoesntexist
 
 [Registry]
 ; 文件 ProgID（用于默认应用列表）
@@ -86,7 +99,7 @@ Root: HKLM; Subkey: "Software\Classes\ShiroView.Document\shell\open\command"; Va
 
 ; 资源管理器按格式显示的图标处理器（同时兼容已有的 ShiroView.Document 与 Applications\ShiroView.exe 默认关联）
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}"; ValueType: string; ValueName: ""; ValueData: "ShiroView File Icon Handler"; Flags: uninsdeletekey; Tasks: associations
-Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroViewIcon-{#MyAppVersion}.dll"; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroViewIcon-{#MyAppVersion}-{#MyIconBuildId}.dll"; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\ShiroView.Document\ShellEx\IconHandler"; ValueType: string; ValueName: ""; ValueData: "{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}"; Flags: uninsdeletekey; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\ShellEx\IconHandler"; ValueType: string; ValueName: ""; ValueData: "{{AAF7FAFC-328E-4A47-ACE6-C066B609A42E}"; Flags: uninsdeletekey; Tasks: associations
@@ -197,6 +210,18 @@ Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"
 Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".dockerfile"; ValueData: ""; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".pdf"; ValueData: ""; Tasks: associations
 Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".epub"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".m3u8"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".m4v"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mkv"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mov"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mp4"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mpeg"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".mpg"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".ogv"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".avi"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".flv"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".webm"; ValueData: ""; Tasks: associations
+Root: HKLM; Subkey: "Software\Classes\Applications\ShiroView.exe\SupportedTypes"; ValueType: string; ValueName: ".wmv"; ValueData: ""; Tasks: associations
 
 ; 默认应用（Capabilities）
 Root: HKLM; Subkey: "Software\ShiroView"; ValueType: string; ValueName: "InstallVersion"; ValueData: "{#MyAppVersion}"; Flags: uninsdeletekey; Tasks: associations
@@ -306,6 +331,18 @@ Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueTyp
 Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".dockerfile"; ValueData: "ShiroView.Document"; Tasks: associations
 Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".pdf"; ValueData: "ShiroView.Document"; Tasks: associations
 Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".epub"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".m3u8"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".m4v"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mkv"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mov"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mp4"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mpeg"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".mpg"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".ogv"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".avi"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".flv"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".webm"; ValueData: "ShiroView.Document"; Tasks: associations
+Root: HKLM; Subkey: "Software\ShiroView\Capabilities\FileAssociations"; ValueType: string; ValueName: ".wmv"; ValueData: "ShiroView.Document"; Tasks: associations
 
 ; 命令行可通过 ShiroView 启动
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\ShiroView.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\ShiroView.exe"; Flags: uninsdeletekey

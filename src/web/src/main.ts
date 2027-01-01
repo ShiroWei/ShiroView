@@ -1,5 +1,6 @@
 import { EditorView, type ViewUpdate } from '@codemirror/view';
 import ePub from 'epubjs';
+import Hls from 'hls.js';
 import type { Book, NavItem } from 'epubjs';
 import { ShiroEditor } from './editor';
 import { HostError, callHost, initHost, onHostEvent, postHost } from './host';
@@ -8,12 +9,15 @@ import { detectLanguage, languageLabel } from './languages';
 import type {
   EncodingId,
   EolId,
+  FileListEntry,
+  FolderListing,
   HostEvent,
   ImageState,
   InitMessage,
   LanguageId,
   OpenedFile,
   Tab,
+  VideoState,
 } from './types';
 import './styles.css';
 
@@ -21,6 +25,7 @@ type Theme = 'dark' | 'light';
 type EditorFontId = 'system' | 'cascadia' | 'jetbrains' | 'consolas' | 'courier';
 type ReadingFontId = 'system' | 'serif' | 'kai' | 'mono';
 type ToastKind = 'info' | 'success' | 'error';
+type FilePanelFilter = 'same' | 'all';
 
 interface RecentEntry {
   path: string;
@@ -74,11 +79,39 @@ interface Stats {
   lines: number;
 }
 
+interface VideoThumbnail {
+  time: number;
+  dataUrl: string;
+}
+
+interface VideoPrepareResult {
+  state: 'running' | 'ready';
+  jobId?: string;
+  token?: string;
+  name?: string;
+  size?: number;
+}
+
+interface VideoController {
+  focus(): void;
+  handleKeyDown(event: KeyboardEvent): boolean;
+  cancelHold(): void;
+  pause(): void;
+  activate(): void;
+  syncFullscreen(): void;
+}
+
+interface ImageController {
+  handleKeyDown(event: KeyboardEvent): boolean;
+}
+
 const DEFAULT_FONT_SIZE = 14;
 const RECENT_KEY = 'shiroview.recent';
 const THEME_KEY = 'shiroview.theme';
 const FONT_KEY = 'shiroview.fontSize';
 const OUTLINE_KEY = 'shiroview.outline';
+const FILE_PANEL_KEY = 'shiroview.filePanel.v2';
+const FILE_PANEL_FILTER_KEY = 'shiroview.filePanelFilter';
 const EDITOR_FONT_KEY = 'shiroview.editorFont';
 const READING_FONT_KEY = 'shiroview.readingFont';
 const INDENT_KEY = 'shiroview.indentSize';
@@ -97,7 +130,7 @@ const READING_FONTS: Record<ReadingFontId, { label: string; css: string }> = {
 };
 const WEB_ORIGIN = 'https://shiroview.local';
 const HTML_PREVIEW_ORIGIN = 'https://preview.shiroview.local';
-const APP_VERSION = '0.5.2';
+const APP_VERSION = '0.6.0';
 const HTML_PREVIEW_SHORTCUT = 'shiroview-html-preview-shortcut';
 const HTML_PREVIEW_RENDER = 'shiroview-html-preview-render';
 const EPUB_FONT_KEY = 'shiroview.epub.fontSize';
@@ -308,6 +341,41 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function formatMediaTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0)
+    return '0:00';
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remainder = total % 60;
+  if (hours > 0)
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+  return `${minutes}:${String(remainder).padStart(2, '0')}`;
+}
+
+function waitForMediaEvent(media: HTMLMediaElement, eventName: string, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let finished = false;
+    const finish = (error?: Error): void => {
+      if (finished)
+        return;
+      finished = true;
+      window.clearTimeout(timer);
+      media.removeEventListener(eventName, onEvent);
+      media.removeEventListener('error', onError);
+      if (error)
+        reject(error);
+      else
+        resolve();
+    };
+    const onEvent = (): void => finish();
+    const onError = (): void => finish(new Error('media error'));
+    const timer = window.setTimeout(() => finish(new Error('media timeout')), timeoutMs);
+    media.addEventListener(eventName, onEvent, { once: true });
+    media.addEventListener('error', onError, { once: true });
+  });
+}
+
 function metaKey(tab: Pick<Tab, 'encoding' | 'bom' | 'eol'>): string {
   return `${tab.encoding}|${tab.bom ? '1' : '0'}|${tab.eol}`;
 }
@@ -425,12 +493,25 @@ function shellHtml(): string {
       </header>
 
       <div class="tabbar" id="tabbar" hidden>
+        <button type="button" class="icon-button files-toggle" id="files-toggle" title="文件列表 (Ctrl+Shift+E)" aria-label="切换文件列表" aria-pressed="false">${svgIcon('folder', 15)}</button>
         <div class="tabs" id="tabs" role="tablist" aria-label="打开的文件"></div>
         <button type="button" class="icon-button new-tab" id="new-tab" title="新建 Markdown (Ctrl+N)" aria-label="新建标签页">${svgIcon('plus', 15)}</button>
         <div class="tabbar-spacer" id="tabbar-spacer"></div>
       </div>
 
       <div class="workspace">
+        <aside class="file-panel" id="file-panel" aria-label="文件列表" hidden>
+          <div class="file-panel-header">
+            <span>文件</span>
+            <button type="button" class="icon-button small" id="file-panel-close" title="隐藏文件列表 (Ctrl+Shift+E)" aria-label="隐藏文件列表">${svgIcon('close', 12)}</button>
+          </div>
+          <div class="file-panel-folder" id="file-panel-dir"></div>
+          <div class="file-filter" role="group" aria-label="文件筛选">
+            <button type="button" class="file-filter-button" id="file-filter-same" title="只显示与当前文件同类型的文件" aria-pressed="false">同类型</button>
+            <button type="button" class="file-filter-button" id="file-filter-all" title="显示 ShiroView 能打开的全部文件" aria-pressed="true">全部</button>
+          </div>
+          <div class="file-list" id="file-list"></div>
+        </aside>
         <aside class="outline-panel" id="outline-panel" aria-label="文档大纲" hidden>
           <div class="outline-header">
             <span>大纲</span>
@@ -492,6 +573,19 @@ class ShiroViewApp {
   private readingFont: ReadingFontId = 'system';
   private indentSize: number | null = null;
   private outlineOpen = false;
+  private filePanelOpen = false;
+  private filePanelFilter: FilePanelFilter = 'all';
+  private fileListEntries: FileListEntry[] = [];
+  private fileListDirectory = '';
+  private fileListRequest = 0;
+  private fileListLoaded = false;
+  private fileListLoading = false;
+  private fileListError = '';
+  private fileFolderChildren = new Map<string, FileListEntry[]>();
+  private expandedFileFolders = new Set<string>();
+  private fileFolderLoading = new Set<string>();
+  private fileFolderErrors = new Map<string, string>();
+  private fileFolderGeneration = 0;
   private tabs: Tab[] = [];
   private activeId: string | null = null;
   private recent: RecentEntry[] = [];
@@ -505,6 +599,9 @@ class ShiroViewApp {
   private htmlPreviewRenders = 0;
   private lastTitlebarClick = 0;
   private lastTitlebarPoint = { x: 0, y: 0 };
+  private videoControllers = new Map<string, VideoController>();
+  private imageControllers = new Map<string, ImageController>();
+  private videoFullscreenTabId: string | null = null;
 
   private titlebar!: HTMLElement;
   private titlebarDrag!: HTMLElement;
@@ -513,6 +610,12 @@ class ShiroViewApp {
   private winMax!: HTMLButtonElement;
   private winClose!: HTMLButtonElement;
   private tabbar!: HTMLElement;
+  private filesToggle!: HTMLButtonElement;
+  private filePanel!: HTMLElement;
+  private filePanelDir!: HTMLElement;
+  private fileList!: HTMLElement;
+  private fileFilterSame!: HTMLButtonElement;
+  private fileFilterAll!: HTMLButtonElement;
   private tabsEl!: HTMLElement;
   private newTabButton!: HTMLButtonElement;
   private tabbarSpacer!: HTMLElement;
@@ -542,6 +645,7 @@ class ShiroViewApp {
     this.applyReadingFont(this.readingFont, false);
     this.renderWelcomeRecent();
     this.updateLayoutVisibility();
+    this.syncFileFilterButtons();
     this.refreshStatus();
     this.updateWindowTitle();
     this.renderTitlebarDoc();
@@ -563,6 +667,12 @@ class ShiroViewApp {
     this.winMax = byId<HTMLButtonElement>('win-max');
     this.winClose = byId<HTMLButtonElement>('win-close');
     this.tabbar = byId('tabbar');
+    this.filesToggle = byId('files-toggle');
+    this.filePanel = byId('file-panel');
+    this.filePanelDir = byId('file-panel-dir');
+    this.fileList = byId('file-list');
+    this.fileFilterSame = byId('file-filter-same');
+    this.fileFilterAll = byId('file-filter-all');
     this.tabsEl = byId('tabs');
     this.newTabButton = byId<HTMLButtonElement>('new-tab');
     this.tabbarSpacer = byId('tabbar-spacer');
@@ -601,6 +711,8 @@ class ShiroViewApp {
           this.indentSize = indent;
       }
       this.outlineOpen = localStorage.getItem(OUTLINE_KEY) === '1';
+      this.filePanelOpen = localStorage.getItem(FILE_PANEL_KEY) === '1';
+      this.filePanelFilter = localStorage.getItem(FILE_PANEL_FILTER_KEY) === 'same' ? 'same' : 'all';
       const storedRecent = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]') as unknown;
       if (Array.isArray(storedRecent)) {
         this.recent = storedRecent
@@ -817,6 +929,10 @@ class ShiroViewApp {
     });
 
     this.newTabButton.addEventListener('click', () => this.newUntitled('markdown'));
+    this.filesToggle.addEventListener('click', () => this.toggleFilePanel());
+    byId('file-panel-close').addEventListener('click', () => this.toggleFilePanel());
+    this.fileFilterSame.addEventListener('click', () => this.setFileFilter('same'));
+    this.fileFilterAll.addEventListener('click', () => this.setFileFilter('all'));
     byId('welcome-open').addEventListener('click', () => {
       void this.openDialog();
     });
@@ -961,6 +1077,17 @@ class ShiroViewApp {
   private handleGlobalKeydown(event: KeyboardEvent): void {
     const ctrl = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
+    const activeTab = this.activeTab();
+    const video = activeTab?.kind === 'video'
+      ? this.videoControllers.get(this.activeId ?? '')
+      : undefined;
+    if (video && !this.popup && !this.isEditingFocus(event.target) && video.handleKeyDown(event))
+      return;
+    const image = activeTab?.kind === 'image'
+      ? this.imageControllers.get(this.activeId ?? '')
+      : undefined;
+    if (image && !this.popup && !this.isEditingFocus(event.target) && image.handleKeyDown(event))
+      return;
 
     if (event.key === 'F1') {
       event.preventDefault();
@@ -1041,6 +1168,12 @@ class ShiroViewApp {
       this.toggleOutline();
       return;
     }
+    if (key === 'e' && event.shiftKey) {
+      event.preventDefault();
+      this.closePopup(false);
+      this.toggleFilePanel();
+      return;
+    }
     if (key === 't' && event.shiftKey) {
       event.preventDefault();
       this.closePopup(false);
@@ -1078,6 +1211,16 @@ class ShiroViewApp {
     }
   }
 
+  private isEditingFocus(target: EventTarget | null): boolean {
+    const element = target instanceof Element ? target : document.activeElement;
+    if (!(element instanceof Element))
+      return false;
+    if (element.closest('.cm-editor, input, textarea, select'))
+      return true;
+    const editable = element.closest('[contenteditable]');
+    return editable instanceof HTMLElement && editable.isContentEditable;
+  }
+
   private cycleTab(delta: number): void {
     if (this.tabs.length < 2)
       return;
@@ -1096,11 +1239,45 @@ class ShiroViewApp {
     const tab = this.activeTab();
     if (!tab || this.modalOpen)
       return;
+    if (tab.kind === 'video') {
+      this.videoControllers.get(tab.id)?.focus();
+      return;
+    }
     if (tab.language === 'html' && tab.htmlPreview) {
       tab.pane.querySelector<HTMLIFrameElement>('.html-preview-frame')?.focus();
       return;
     }
     tab.editor?.focus();
+  }
+
+  private async setVideoFullscreen(tab: Tab, fullscreen: boolean): Promise<void> {
+    try {
+      const result = await callHost<{ fullscreen: boolean }>('setFullscreen', { fullscreen });
+      if (fullscreen && !result.fullscreen) {
+        this.toast('无法切换到全屏。', 'error', 2200);
+        return;
+      }
+      let active = result.fullscreen;
+      if (active && (this.activeId !== tab.id || !this.tabs.includes(tab))) {
+        await callHost<{ fullscreen: boolean }>('setFullscreen', { fullscreen: false }).catch(() => {});
+        active = false;
+      }
+      if (active)
+        this.videoFullscreenTabId = tab.id;
+      else if (this.videoFullscreenTabId === tab.id)
+        this.videoFullscreenTabId = null;
+      document.documentElement.dataset.videoFullscreen = this.videoFullscreenTabId ? '1' : '';
+      for (const controller of this.videoControllers.values())
+        controller.syncFullscreen();
+      if (this.videoFullscreenTabId === tab.id)
+        this.videoControllers.get(tab.id)?.focus();
+    } catch (error) {
+      this.toast(errorMessage(error) || (fullscreen ? '无法切换到全屏。' : '无法退出全屏。'), 'error', 2500);
+    }
+  }
+
+  private toggleVideoFullscreen(tab: Tab): void {
+    void this.setVideoFullscreen(tab, this.videoFullscreenTabId !== tab.id);
   }
 
   private focusActiveEditorIfIdle(): void {
@@ -1116,8 +1293,267 @@ class ShiroViewApp {
     this.tabbar.hidden = !hasTabs;
     this.editorsEl.hidden = !hasTabs;
     this.welcomeEl.hidden = hasTabs;
+    this.updateFilePanelVisibility();
     if (hasTabs)
       this.renderTabs();
+  }
+
+  private toggleFilePanel(): void {
+    this.filePanelOpen = !this.filePanelOpen;
+    try {
+      localStorage.setItem(FILE_PANEL_KEY, this.filePanelOpen ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    this.updateFilePanelVisibility();
+    if (this.filePanelOpen) {
+      void this.refreshFileList(true);
+    } else {
+      this.fileListRequest++;
+      this.fileListLoading = false;
+    }
+  }
+
+  private setFileFilter(filter: FilePanelFilter): void {
+    if (this.filePanelFilter === filter)
+      return;
+    this.filePanelFilter = filter;
+    try {
+      localStorage.setItem(FILE_PANEL_FILTER_KEY, filter);
+    } catch {
+      // ignore
+    }
+    this.syncFileFilterButtons();
+    this.renderFileList();
+  }
+
+  private syncFileFilterButtons(): void {
+    this.fileFilterSame.classList.toggle('is-active', this.filePanelFilter === 'same');
+    this.fileFilterAll.classList.toggle('is-active', this.filePanelFilter === 'all');
+    this.fileFilterSame.setAttribute('aria-pressed', this.filePanelFilter === 'same' ? 'true' : 'false');
+    this.fileFilterAll.setAttribute('aria-pressed', this.filePanelFilter === 'all' ? 'true' : 'false');
+  }
+
+  private updateFilePanelVisibility(): void {
+    this.filePanel.hidden = !(this.filePanelOpen && this.tabs.length > 0);
+    this.filesToggle.classList.toggle('is-active', this.filePanelOpen);
+    this.filesToggle.setAttribute('aria-pressed', this.filePanelOpen ? 'true' : 'false');
+  }
+
+  private fileCategoryForTab(tab: Tab): string {
+    if (tab.kind === 'image' || tab.kind === 'video' || tab.kind === 'pdf' || tab.kind === 'epub')
+      return tab.kind;
+    return tab.language;
+  }
+
+  private fileCategoryForEntry(entry: FileListEntry): string {
+    if (entry.kind === 'folder')
+      return 'folder';
+    if (entry.kind === 'other')
+      return 'other';
+    if (entry.kind === 'image' || entry.kind === 'video' || entry.kind === 'pdf' || entry.kind === 'epub')
+      return entry.kind;
+    return detectLanguage(entry.name);
+  }
+
+  private async refreshFileList(force = false): Promise<void> {
+    const tab = this.activeTab();
+    if (!this.filePanelOpen)
+      return;
+    if (!tab?.path) {
+      this.fileListEntries = [];
+      this.fileListDirectory = '';
+      this.fileListLoaded = false;
+      this.fileListLoading = false;
+      this.fileListError = '';
+      this.resetFileFolders();
+      this.renderFileList();
+      return;
+    }
+    const directory = pathDirName(tab.path);
+    if (!force && this.fileListLoaded && this.fileListDirectory.toLowerCase() === directory.toLowerCase()) {
+      this.renderFileList();
+      return;
+    }
+    const request = ++this.fileListRequest;
+    if (force || this.fileListDirectory.toLowerCase() !== directory.toLowerCase()) {
+      this.resetFileFolders();
+    }
+    if (this.fileListDirectory.toLowerCase() !== directory.toLowerCase()) {
+      this.fileListEntries = [];
+      this.fileListError = '';
+    }
+    this.fileListDirectory = directory;
+    this.fileListLoaded = false;
+    this.fileListLoading = true;
+    this.fileListError = '';
+    this.renderFileList();
+    try {
+      const listing = await callHost<FolderListing>('listFolder', { path: tab.path });
+      if (request !== this.fileListRequest || this.activeId !== tab.id)
+        return;
+      this.fileListDirectory = listing.directory || directory;
+      this.fileListEntries = listing.entries ?? [];
+      this.fileListLoaded = true;
+      this.fileListLoading = false;
+      this.renderFileList();
+    } catch (error) {
+      if (request !== this.fileListRequest)
+        return;
+      this.fileListEntries = [];
+      this.fileListLoaded = false;
+      this.fileListLoading = false;
+      this.fileListError = errorMessage(error) || '无法读取文件列表。';
+      this.renderFileList();
+    }
+  }
+
+  private renderFileList(): void {
+    this.syncFileFilterButtons();
+    const tab = this.activeTab();
+    const directory = this.fileListDirectory || (tab?.path ? pathDirName(tab.path) : '');
+    this.filePanelDir.textContent = directory ? pathBaseName(directory) : '';
+    this.filePanelDir.title = directory;
+    this.fileList.replaceChildren();
+    if (!tab?.path) {
+      this.fileList.append(el('div', 'file-list-empty', '当前标签还没有保存为文件。'));
+      return;
+    }
+    if (this.fileListError) {
+      this.fileList.append(el('div', 'file-list-error', this.fileListError));
+      return;
+    }
+    if (this.fileListLoading && this.fileListEntries.length === 0) {
+      this.fileList.append(el('div', 'file-list-empty', '正在读取文件列表…'));
+      return;
+    }
+    const category = this.fileCategoryForTab(tab);
+    const entries = this.filePanelFilter === 'same'
+      ? this.fileListEntries.filter((entry) => entry.kind !== 'folder' && this.fileCategoryForEntry(entry) === category)
+      : this.fileListEntries;
+    if (entries.length === 0) {
+      this.fileList.append(el('div', 'file-list-empty', this.filePanelFilter === 'same'
+        ? '这个文件夹里没有同类型的可预览文件。'
+        : '这个文件夹里没有文件。'));
+      return;
+    }
+    const currentPath = tab.path.toLowerCase();
+    const fragment = document.createDocumentFragment();
+    this.appendFileListEntries(fragment, entries, 0, currentPath);
+    this.fileList.append(fragment);
+    if (this.filePanelOpen)
+      this.fileList.querySelector<HTMLElement>('.file-list-item.is-active')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private resetFileFolders(): void {
+    this.fileFolderGeneration++;
+    this.fileFolderChildren.clear();
+    this.expandedFileFolders.clear();
+    this.fileFolderLoading.clear();
+    this.fileFolderErrors.clear();
+  }
+
+  private toggleFileFolder(entry: FileListEntry): void {
+    const key = entry.path.toLowerCase();
+    if (this.expandedFileFolders.has(key)) {
+      this.expandedFileFolders.delete(key);
+      this.renderFileList();
+      return;
+    }
+    this.expandedFileFolders.add(key);
+    if (this.fileFolderChildren.has(key) || this.fileFolderLoading.has(key)) {
+      this.renderFileList();
+      return;
+    }
+    const generation = this.fileFolderGeneration;
+    this.fileFolderLoading.add(key);
+    this.fileFolderErrors.delete(key);
+    this.renderFileList();
+    void callHost<FolderListing>('listFolder', { path: entry.path }).then((listing) => {
+      if (generation !== this.fileFolderGeneration)
+        return;
+      this.fileFolderLoading.delete(key);
+      this.fileFolderChildren.set(key, listing.entries ?? []);
+      this.renderFileList();
+    }).catch((error) => {
+      if (generation !== this.fileFolderGeneration)
+        return;
+      this.fileFolderLoading.delete(key);
+      this.fileFolderErrors.set(key, errorMessage(error) || '无法读取文件夹。');
+      this.renderFileList();
+    });
+  }
+
+  private appendFileListEntries(parent: DocumentFragment | HTMLElement, entries: FileListEntry[], depth: number,
+    currentPath: string): void {
+    for (const entry of entries) {
+      if (entry.kind === 'folder') {
+        const key = entry.path.toLowerCase();
+        const expanded = this.expandedFileFolders.has(key);
+        const button = el('button', 'file-list-item file-list-folder');
+        button.type = 'button';
+        button.title = entry.path;
+        button.style.paddingLeft = `${8 + depth * 14}px`;
+        const chevron = el('span', 'file-list-chevron');
+        chevron.innerHTML = svgIcon('chevronRight', 12);
+        chevron.classList.toggle('is-expanded', expanded);
+        const icon = el('span', 'file-list-icon');
+        icon.innerHTML = svgIcon('folder', 16);
+        button.append(chevron, icon, el('span', 'file-list-name', entry.name));
+        button.addEventListener('click', () => this.toggleFileFolder(entry));
+        parent.append(button);
+        if (!expanded)
+          continue;
+        if (this.fileFolderLoading.has(key)) {
+          const note = el('div', 'file-list-empty file-list-child-note', '正在读取文件夹…');
+          note.style.paddingLeft = `${22 + depth * 14}px`;
+          parent.append(note);
+          continue;
+        }
+        const error = this.fileFolderErrors.get(key);
+        if (error) {
+          const note = el('div', 'file-list-error file-list-child-note', error);
+          note.style.paddingLeft = `${22 + depth * 14}px`;
+          parent.append(note);
+          continue;
+        }
+        const children = this.fileFolderChildren.get(key);
+        if (!children)
+          continue;
+        if (children.length === 0) {
+          const note = el('div', 'file-list-empty file-list-child-note', '空文件夹');
+          note.style.paddingLeft = `${22 + depth * 14}px`;
+          parent.append(note);
+          continue;
+        }
+        this.appendFileListEntries(parent, children, depth + 1, currentPath);
+        continue;
+      }
+      const button = el('button', 'file-list-item');
+      button.type = 'button';
+      button.title = entry.path;
+      button.style.paddingLeft = `${8 + depth * 14}px`;
+      const isActive = entry.path.toLowerCase() === currentPath;
+      button.classList.toggle('is-active', isActive);
+      if (isActive)
+        button.setAttribute('aria-current', 'true');
+      if (this.filePanelFilter === 'all') {
+        const spacer = el('span', 'file-list-chevron file-list-chevron-spacer');
+        button.append(spacer);
+      }
+      const icon = el('span', 'file-list-icon');
+      icon.innerHTML = fileIcon(entry.kind === 'other' ? 'text' : detectLanguage(entry.name), 16);
+      button.append(icon, el('span', 'file-list-name', entry.name));
+      button.addEventListener('click', () => {
+        const current = this.activeTab();
+        const replaceCurrent = current && (
+          (current.kind === 'image' && entry.kind === 'image') ||
+          (current.kind === 'video' && entry.kind === 'video')
+        ) ? current : undefined;
+        void this.openPath(entry.path, true, replaceCurrent);
+      });
+      parent.append(button);
+    }
   }
 
   private renderWelcomeRecent(): void {
@@ -1341,6 +1777,12 @@ class ShiroViewApp {
   }
 
   private createImageTab(data: OpenedFile, id: string, name: string, path: string): Tab {
+    const playlist = data.playlist && data.playlist.length > 0 ? [...data.playlist] : [path];
+    let index = playlist.findIndex((item) => item.toLowerCase() === path.toLowerCase());
+    if (index < 0) {
+      playlist.push(path);
+      index = playlist.length - 1;
+    }
     const image: ImageState = {
       dataUrl: data.dataUrl ?? '',
       mime: data.mime ?? 'image/png',
@@ -1349,6 +1791,8 @@ class ShiroViewApp {
       fit: true,
       width: 0,
       height: 0,
+      playlist,
+      index,
     };
     const pane = el('div', 'tab-pane image-pane-wrap');
     pane.dataset.tabId = id;
@@ -1372,7 +1816,22 @@ class ShiroViewApp {
     const actualButton = el('button', 'image-text-tool', '1:1');
     actualButton.type = 'button';
     actualButton.title = '原始大小';
+    const previousImageButton = el('button', 'image-tool');
+    previousImageButton.type = 'button';
+    previousImageButton.title = '上一张 (←)';
+    previousImageButton.setAttribute('aria-label', '上一张');
+    previousImageButton.innerHTML = svgIcon('previous', 15);
+    previousImageButton.disabled = index === 0;
+    const nextImageButton = el('button', 'image-tool');
+    nextImageButton.type = 'button';
+    nextImageButton.title = '下一张 (→)';
+    nextImageButton.setAttribute('aria-label', '下一张');
+    nextImageButton.innerHTML = svgIcon('next', 15);
+    nextImageButton.disabled = index === playlist.length - 1;
+    const imagePlaylistLabel = el('span', 'image-playlist-label', playlist.length > 1 ? `${index + 1} / ${playlist.length}` : '');
     toolbar.append(zoomOut, zoomLabel, zoomIn, el('span', 'image-tool-sep'), fitButton, actualButton);
+    if (playlist.length > 1)
+      toolbar.append(el('span', 'image-tool-sep'), previousImageButton, imagePlaylistLabel, nextImageButton);
     const scroll = el('div', 'image-scroll');
     const img = document.createElement('img');
     img.className = 'image-preview';
@@ -1547,7 +2006,1207 @@ class ShiroViewApp {
     scroll.addEventListener('pointercancel', (event) => stopPanning(event.pointerId));
     scroll.addEventListener('lostpointercapture', (event) => stopPanning(event.pointerId));
 
+    let disposed = false;
+    let navigationPending = false;
+    const navigateImage = (delta: -1 | 1): void => {
+      if (disposed || navigationPending)
+        return;
+      const next = index + delta;
+      if (next < 0 || next >= playlist.length) {
+        this.toast(delta < 0 ? '已经是第一张图片。' : '已经是最后一张图片。', 'info', 1400);
+        return;
+      }
+      navigationPending = true;
+      void this.openPath(playlist[next], true, tab).finally(() => {
+        navigationPending = false;
+      });
+    };
+    previousImageButton.addEventListener('click', () => navigateImage(-1));
+    nextImageButton.addEventListener('click', () => navigateImage(1));
+    const controller: ImageController = {
+      handleKeyDown: (event) => {
+        if (disposed || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)
+          return false;
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
+          return false;
+        event.preventDefault();
+        if (!event.repeat)
+          navigateImage(event.key === 'ArrowLeft' ? -1 : 1);
+        return true;
+      },
+    };
+    this.imageControllers.set(id, controller);
+    tab.dispose = () => {
+      disposed = true;
+      this.imageControllers.delete(id);
+    };
     img.src = image.dataUrl;
+    return tab;
+  }
+
+  private createVideoTab(data: OpenedFile, id: string, name: string, path: string): Tab {
+    const VIDEO_HOLD_DELAY = 280;
+    const VIDEO_SEEK_STEP = 5;
+    const VIDEO_VOLUME_STEP = 0.05;
+    const DIRECT_VIDEO_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.mkv', '.webm']);
+    const THUMBNAIL_RATIOS = [0.08, 0.2, 0.32, 0.44, 0.56, 0.68, 0.8, 0.92];
+    const dot = name.lastIndexOf('.');
+    const extension = dot >= 0 ? name.slice(dot).toLowerCase() : '';
+    const playlist = data.playlist && data.playlist.length > 0 ? [...data.playlist] : [path];
+    let index = playlist.findIndex((item) => item.toLowerCase() === path.toLowerCase());
+    if (index < 0) {
+      playlist.push(path);
+      index = playlist.length - 1;
+    }
+
+    const pane = el('div', 'tab-pane video-pane-wrap');
+    pane.dataset.tabId = id;
+    pane.hidden = true;
+    const stage = el('div', 'video-stage');
+    stage.tabIndex = -1;
+
+    const video = document.createElement('video');
+    video.className = 'video-player';
+    video.preload = 'metadata';
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+
+    const bigPlay = el('button', 'video-big-play');
+    bigPlay.type = 'button';
+    bigPlay.title = '播放 / 暂停（空格）';
+    bigPlay.setAttribute('aria-label', '播放');
+    bigPlay.innerHTML = svgIcon('play', 38);
+    bigPlay.hidden = true;
+
+    const loading = el('div', 'video-loading');
+    loading.hidden = true;
+    const spinner = el('span', 'video-spinner');
+    spinner.setAttribute('aria-hidden', 'true');
+    const loadingText = el('div', 'video-loading-text', '正在加载视频…');
+    const loadingHint = el('div', 'video-loading-hint');
+    loadingHint.hidden = true;
+    loading.append(spinner, loadingText, loadingHint);
+
+    const buffering = el('div', 'video-buffering');
+    buffering.hidden = true;
+    buffering.setAttribute('role', 'status');
+    const bufferingSpinner = el('span', 'video-spinner');
+    bufferingSpinner.setAttribute('aria-hidden', 'true');
+    const bufferingLabel = el('span', 'video-buffering-label', '正在缓冲…');
+    buffering.append(bufferingSpinner, bufferingLabel);
+
+    const errorBox = el('div', 'video-error');
+    errorBox.hidden = true;
+    const errorTitle = el('div', 'video-error-title', '无法播放这个视频');
+    const errorText = el('div', 'video-error-text');
+    const errorActions = el('div', 'video-error-actions');
+    const retryButton = el('button', 'video-error-button', '重试');
+    retryButton.type = 'button';
+    const systemButton = el('button', 'video-error-button video-error-button-primary', '用系统播放器打开');
+    systemButton.type = 'button';
+    const ffmpegButton = el('button', 'video-error-button', '下载 FFmpeg');
+    ffmpegButton.type = 'button';
+    ffmpegButton.hidden = true;
+    errorActions.append(retryButton, ffmpegButton, systemButton);
+    errorBox.append(errorTitle, errorText, errorActions);
+
+    const controls = el('div', 'video-controls');
+    const seekWrap = el('div', 'video-seek-wrap');
+    const preview = el('div', 'video-seek-preview');
+    preview.hidden = true;
+    const previewImg = document.createElement('img');
+    previewImg.alt = '';
+    const previewTime = el('span', 'video-seek-preview-time', '0:00');
+    preview.append(previewImg, previewTime);
+    const seekBar = el('div', 'video-seek');
+    seekBar.setAttribute('role', 'slider');
+    seekBar.setAttribute('aria-label', '播放进度');
+    seekBar.tabIndex = -1;
+    seekBar.title = '点击或拖动跳转；暂停后可查看预览缩略图';
+    const seekBuffer = el('div', 'video-seek-buffer');
+    const seekFill = el('div', 'video-seek-fill');
+    const seekThumb = el('div', 'video-seek-thumb');
+    seekBar.append(seekBuffer, seekFill, seekThumb);
+    seekWrap.append(preview, seekBar);
+
+    const controlRow = el('div', 'video-control-row');
+    const playButton = el('button', 'video-control video-play-toggle');
+    playButton.type = 'button';
+    playButton.title = '播放 (空格)';
+    playButton.setAttribute('aria-label', '播放');
+    playButton.innerHTML = svgIcon('play', 17);
+    const timeWrap = el('span', 'video-time');
+    const currentTimeLabel = el('span', 'video-time-current', '0:00');
+    const durationLabel = el('span', 'video-time-duration', '0:00');
+    timeWrap.append(currentTimeLabel, el('span', 'video-time-sep', '/'), durationLabel);
+    const playlistLabel = el('span', 'video-playlist-label', playlist.length > 1 ? `${index + 1} / ${playlist.length}` : '');
+    const previousVideoButton = el('button', 'video-control video-episode-nav');
+    previousVideoButton.type = 'button';
+    previousVideoButton.title = '上一集 (Ctrl+←)';
+    previousVideoButton.setAttribute('aria-label', '上一集');
+    previousVideoButton.innerHTML = svgIcon('previous', 17);
+    previousVideoButton.hidden = playlist.length <= 1;
+    previousVideoButton.disabled = index === 0;
+    const nextVideoButton = el('button', 'video-control video-episode-nav');
+    nextVideoButton.type = 'button';
+    nextVideoButton.title = '下一集 (Ctrl+→)';
+    nextVideoButton.setAttribute('aria-label', '下一集');
+    nextVideoButton.innerHTML = svgIcon('next', 17);
+    nextVideoButton.hidden = playlist.length <= 1;
+    nextVideoButton.disabled = index === playlist.length - 1;
+    const speedLabel = el('span', 'video-speed-label', '1×');
+    speedLabel.title = '长按 ← / → 可临时变速';
+    const muteButton = el('button', 'video-control video-mute-toggle');
+    muteButton.type = 'button';
+    muteButton.title = '静音 (M)';
+    muteButton.setAttribute('aria-label', '静音');
+    muteButton.innerHTML = svgIcon('volume', 17);
+    const volumeWrap = el('div', 'video-volume');
+    const volumeBar = el('div', 'video-volume-bar');
+    volumeBar.setAttribute('role', 'slider');
+    volumeBar.setAttribute('aria-label', '音量');
+    volumeBar.tabIndex = -1;
+    volumeBar.title = '音量（↑ / ↓）';
+    const volumeFill = el('div', 'video-volume-fill');
+    volumeBar.append(volumeFill);
+    volumeWrap.append(volumeBar);
+    const fullscreenButton = el('button', 'video-control video-fullscreen-toggle');
+    fullscreenButton.type = 'button';
+    fullscreenButton.title = '全屏 (F)';
+    fullscreenButton.setAttribute('aria-label', '全屏');
+    fullscreenButton.innerHTML = svgIcon('fullscreen', 17);
+    controlRow.append(playButton, timeWrap, previousVideoButton, nextVideoButton, playlistLabel,
+        el('span', 'video-control-spacer'), speedLabel, muteButton, volumeWrap, fullscreenButton);
+    controls.append(seekWrap, controlRow);
+
+    stage.append(video, bigPlay, loading, buffering, errorBox, controls);
+    pane.append(stage);
+    this.editorsEl.append(pane);
+
+    const videoState: VideoState = {
+      size: data.size ?? 0,
+      mime: data.mime ?? '',
+      playlist,
+      index,
+    };
+    const tab: Tab = {
+      id,
+      path,
+      name,
+      kind: 'video',
+      language: 'video',
+      markdownRich: false,
+      wrap: false,
+      encoding: 'utf-8',
+      bom: false,
+      eol: 'crlf',
+      encodingLabel: '',
+      dirToken: data.dirToken ?? null,
+      editor: null,
+      pane,
+      dirty: false,
+      savedDoc: null,
+      savedMeta: '',
+      video: videoState,
+      words: 0,
+      chars: 0,
+      lines: 0,
+    };
+
+    let disposed = false;
+    let sourceKind: 'none' | 'direct' | 'hls' | 'fallback' = 'none';
+    let fallbackStarted = false;
+    let currentSourceUrl = '';
+    let hls: Hls | null = null;
+    let thumbProbe: HTMLVideoElement | null = null;
+    let thumbnailLoading = false;
+    let thumbnailSource = '';
+    let thumbnailGeneration = 0;
+    let thumbnails: VideoThumbnail[] = [];
+    let loadingVisible = false;
+    let stallTimer: number | null = null;
+    let recoveryAttempts = 0;
+    let recoveryInFlight = false;
+    let recoveryResetTimer: number | null = null;
+    let lastRecoveryAt = 0;
+    let pendingResume: { position: number; play: boolean } | null = null;
+    let hlsBackgroundStopped = false;
+    let thumbnailIdleTimer: number | null = null;
+    let pollTimer: number | null = null;
+    let seekDragging = false;
+    let volumeDragging = false;
+    let hold: { direction: -1 | 1; timer: number; active: boolean; previousRate: number } | null = null;
+    let playlistNavigating = false;
+    const cleanups: (() => void)[] = [];
+
+    const setPlayerState = (state: string): void => {
+      pane.dataset.videoState = state;
+      stage.dataset.videoState = state;
+    };
+
+    const updatePlayButton = (): void => {
+      const playing = !video.paused && !video.ended;
+      const label = playing ? '暂停' : '播放';
+      playButton.innerHTML = svgIcon(playing ? 'pause' : 'play', 17);
+      playButton.title = `${label} (空格)`;
+      playButton.setAttribute('aria-label', label);
+      const canStart = !loadingVisible && errorBox.hidden && video.readyState >= 1;
+      const showBigPlay = canStart && video.paused;
+      bigPlay.hidden = !showBigPlay;
+      bigPlay.setAttribute('aria-label', video.ended ? '重新播放' : '播放');
+    };
+
+    const updateTimeUi = (): void => {
+      const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+      const current = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      currentTimeLabel.textContent = formatMediaTime(current);
+      durationLabel.textContent = formatMediaTime(duration);
+      const ratio = duration > 0 ? Math.min(1, Math.max(0, current / duration)) : 0;
+      seekFill.style.width = `${ratio * 100}%`;
+      seekThumb.style.left = `${ratio * 100}%`;
+      let buffered = 0;
+      if (duration > 0 && video.buffered.length > 0) {
+        try {
+          buffered = Math.min(1, video.buffered.end(video.buffered.length - 1) / duration);
+        } catch {
+          buffered = 0;
+        }
+      }
+      seekBuffer.style.width = `${buffered * 100}%`;
+    };
+
+    const updateSpeedLabel = (): void => {
+      const rate = video.playbackRate || 1;
+      const label = Number.isInteger(rate) ? String(rate) : rate.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+      speedLabel.textContent = `${label}×`;
+      speedLabel.classList.toggle('is-holding', Boolean(hold?.active));
+    };
+
+    const updateVolumeUi = (): void => {
+      const volume = Number.isFinite(video.volume) ? video.volume : 0;
+      volumeFill.style.width = `${Math.max(0, Math.min(1, volume)) * 100}%`;
+      const muted = video.muted || volume <= 0;
+      muteButton.innerHTML = svgIcon(muted ? 'mute' : 'volume', 17);
+      const label = muted ? '取消静音' : '静音';
+      muteButton.title = `${label} (M)`;
+      muteButton.setAttribute('aria-label', label);
+    };
+
+    const showBuffering = (visible: boolean, text = ''): void => {
+      if (visible && (loadingVisible || !errorBox.hidden))
+        return;
+      buffering.hidden = !visible;
+      pane.dataset.buffering = visible ? '1' : '0';
+      if (text)
+        bufferingLabel.textContent = text;
+    };
+
+    const clearStallTimer = (): void => {
+      if (stallTimer !== null) {
+        window.clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
+
+    const hideBuffering = (): void => {
+      clearStallTimer();
+      showBuffering(false);
+    };
+
+    const resetRecoveryState = (): void => {
+      clearStallTimer();
+      if (recoveryResetTimer !== null) {
+        window.clearTimeout(recoveryResetTimer);
+        recoveryResetTimer = null;
+      }
+      recoveryInFlight = false;
+      pendingResume = null;
+      recoveryAttempts = 0;
+      lastRecoveryAt = 0;
+    };
+
+    const markPlaybackHealthy = (): void => {
+      if (recoveryResetTimer !== null)
+        window.clearTimeout(recoveryResetTimer);
+      if (recoveryAttempts > 0) {
+        recoveryResetTimer = window.setTimeout(() => {
+          recoveryResetTimer = null;
+          recoveryAttempts = 0;
+        }, 7000);
+      }
+    };
+
+    const attemptRecovery = (): void => {
+      if (disposed || recoveryInFlight || video.paused || video.ended || loadingVisible || !errorBox.hidden)
+        return;
+      const now = performance.now();
+      if (now - lastRecoveryAt < 4000) {
+        scheduleStallCheck(3000);
+        return;
+      }
+      if (recoveryAttempts >= 3) {
+        hideBuffering();
+        showError('播放长时间无响应，已停止自动重试。');
+        return;
+      }
+      recoveryAttempts++;
+      lastRecoveryAt = now;
+      recoveryInFlight = true;
+      showBuffering(true, '正在尝试恢复播放…');
+      const finish = (): void => {
+        window.setTimeout(() => {
+          if (disposed)
+            return;
+          recoveryInFlight = false;
+          if (!video.paused && !video.ended && (video.seeking || video.readyState < 3))
+            scheduleStallCheck(2800);
+          else if (!video.paused && !video.ended)
+            hideBuffering();
+        }, 2400);
+      };
+      if (sourceKind === 'hls' && hls) {
+        hls.startLoad();
+        void video.play().catch(() => {});
+        finish();
+        return;
+      }
+      if (sourceKind === 'direct' || sourceKind === 'fallback') {
+        pendingResume = { position: video.currentTime, play: true };
+        try {
+          video.load();
+        } catch {
+          pendingResume = null;
+          recoveryInFlight = false;
+          showError('播放恢复失败。');
+          return;
+        }
+        finish();
+        return;
+      }
+      recoveryInFlight = false;
+      hideBuffering();
+      showError('播放长时间无响应。');
+    };
+
+    const checkPlaybackStall = (): void => {
+      if (disposed || video.paused || video.ended || loadingVisible || !errorBox.hidden) {
+        hideBuffering();
+        return;
+      }
+      if (!video.seeking && video.readyState >= 3) {
+        hideBuffering();
+        return;
+      }
+      attemptRecovery();
+    };
+
+    const scheduleStallCheck = (delay: number): void => {
+      clearStallTimer();
+      stallTimer = window.setTimeout(() => {
+        stallTimer = null;
+        checkPlaybackStall();
+      }, delay);
+    };
+
+    const showLoading = (visible: boolean, text = '', hint = ''): void => {
+      if (visible)
+        hideBuffering();
+      loadingVisible = visible;
+      loading.hidden = !visible;
+      if (text)
+        loadingText.textContent = text;
+      loadingHint.hidden = !hint;
+      loadingHint.textContent = hint;
+      if (visible) {
+        bigPlay.hidden = true;
+        setPlayerState(text.includes('兼容') ? 'fallback' : 'loading');
+      } else {
+        updatePlayButton();
+      }
+    };
+
+    const showError = (message: string): void => {
+      loadingHidden();
+      resetRecoveryState();
+      hideBuffering();
+      errorText.textContent = message || '这个视频无法播放。';
+      ffmpegButton.hidden = !/ffmpeg/i.test(errorText.textContent ?? '');
+      errorBox.hidden = false;
+      bigPlay.hidden = true;
+      setPlayerState('error');
+    };
+
+    const loadingHidden = (): void => {
+      loadingVisible = false;
+      loading.hidden = true;
+    };
+
+    const updateFullscreenButton = (): void => {
+      const active = this.videoFullscreenTabId === tab.id;
+      fullscreenButton.innerHTML = svgIcon(active ? 'exitFullscreen' : 'fullscreen', 17);
+      const label = active ? '退出全屏' : '全屏';
+      fullscreenButton.title = `${label} (F)`;
+      fullscreenButton.setAttribute('aria-label', label);
+    };
+
+    const destroyHls = (): void => {
+      if (hls) {
+        hls.destroy();
+        hls = null;
+      }
+      hlsBackgroundStopped = false;
+    };
+
+    const clearThumbnailIdle = (): void => {
+      if (thumbnailIdleTimer !== null) {
+        window.clearTimeout(thumbnailIdleTimer);
+        thumbnailIdleTimer = null;
+      }
+    };
+
+    const abortThumbnailProbe = (): void => {
+      if (!thumbProbe)
+        return;
+      const probe = thumbProbe;
+      thumbProbe = null;
+      probe.pause();
+      probe.removeAttribute('src');
+      probe.load();
+      probe.remove();
+    };
+
+    const cancelThumbnailWork = (): void => {
+      clearThumbnailIdle();
+      if (thumbnailLoading) {
+        thumbnailGeneration++;
+        thumbnailLoading = false;
+        thumbnailSource = '';
+        abortThumbnailProbe();
+      }
+    };
+
+    const scheduleThumbnailGeneration = (delay = 450): void => {
+      if (disposed || sourceKind === 'hls' || !currentSourceUrl || pane.hidden || thumbnailLoading)
+        return;
+      if (thumbnailSource === currentSourceUrl && thumbnails.length > 0)
+        return;
+      if (!video.paused || video.seeking || loadingVisible || !errorBox.hidden)
+        return;
+      if (thumbnailIdleTimer !== null)
+        return;
+      const source = currentSourceUrl;
+      thumbnailIdleTimer = window.setTimeout(() => {
+        thumbnailIdleTimer = null;
+        if (disposed || sourceKind === 'hls' || pane.hidden || currentSourceUrl !== source)
+          return;
+        if (!video.paused || video.seeking || loadingVisible || !errorBox.hidden)
+          return;
+        void generateThumbnails(source);
+      }, delay);
+    };
+
+    const resetThumbnails = (): void => {
+      clearThumbnailIdle();
+      thumbnailGeneration++;
+      thumbnailLoading = false;
+      thumbnailSource = '';
+      thumbnails = [];
+      preview.hidden = true;
+      video.removeAttribute('poster');
+      seekBar.dataset.thumbCount = '0';
+      abortThumbnailProbe();
+    };
+
+    const seekBy = (delta: number): void => {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      let next = Math.max(0, video.currentTime + delta);
+      if (duration > 0)
+        next = Math.min(duration, next);
+      try {
+        video.currentTime = next;
+      } catch {
+        // A stream without a seekable range can reject seeks; keep playing.
+      }
+      updateTimeUi();
+    };
+
+    const togglePlay = (): void => {
+      if (loadingVisible || !errorBox.hidden)
+        return;
+      if (video.paused || video.ended) {
+        // Pausing while a play() promise is pending rejects it with AbortError;
+        // real decode/container failures are handled by the video error event.
+        void video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    };
+
+    const toggleMute = (): void => {
+      if (video.muted || video.volume <= 0) {
+        video.muted = false;
+        if (video.volume <= 0)
+          video.volume = 0.2;
+      } else {
+        video.muted = true;
+      }
+      updateVolumeUi();
+    };
+
+    const adjustVolume = (delta: number): void => {
+      const volume = Math.max(0, Math.min(1, video.volume + delta));
+      video.volume = volume;
+      if (delta > 0)
+        video.muted = false;
+      else if (volume <= 0)
+        video.muted = true;
+      updateVolumeUi();
+    };
+
+    const toggleFullscreen = (): void => {
+      this.toggleVideoFullscreen(tab);
+    };
+
+    const updateLoadingAfterReady = (): void => {
+      if (disposed)
+        return;
+      loadingHidden();
+      errorBox.hidden = true;
+      setPlayerState('ready');
+      if (pendingResume) {
+        const resume = pendingResume;
+        pendingResume = null;
+        try {
+          video.currentTime = resume.position;
+        } catch {
+          // Ignore a failed resume position; playback restarts from the current position.
+        }
+        if (resume.play)
+          void video.play().catch(() => {});
+      }
+      updatePlayButton();
+      updateTimeUi();
+      if ((sourceKind === 'direct' || sourceKind === 'fallback') && currentSourceUrl && video.paused)
+        scheduleThumbnailGeneration(650);
+    };
+
+    const finishHold = (seekIfShort: boolean): void => {
+      if (!hold)
+        return;
+      const current = hold;
+      window.clearTimeout(current.timer);
+      hold = null;
+      if (current.active) {
+        video.playbackRate = current.previousRate;
+      } else if (seekIfShort) {
+        seekBy(current.direction * VIDEO_SEEK_STEP);
+      }
+      updateSpeedLabel();
+    };
+
+    const cancelHold = (seekIfShort = false): void => {
+      finishHold(seekIfShort);
+    };
+
+    const navigatePlaylist = (delta: -1 | 1): void => {
+      if (playlistNavigating)
+        return;
+      const next = index + delta;
+      if (next < 0 || next >= playlist.length) {
+        this.toast(delta < 0 ? '已经是第一个视频。' : '已经是最后一个视频。', 'info', 1400);
+        return;
+      }
+      playlistNavigating = true;
+      void this.openPath(playlist[next], true, tab).finally(() => {
+        playlistNavigating = false;
+      });
+    };
+    previousVideoButton.addEventListener('click', () => navigatePlaylist(-1));
+    nextVideoButton.addEventListener('click', () => navigatePlaylist(1));
+
+    const handleKeyDown = (event: KeyboardEvent): boolean => {
+      if (disposed || event.isComposing)
+        return false;
+      if (event.ctrlKey || event.metaKey) {
+        if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.altKey && !event.shiftKey) {
+          event.preventDefault();
+          if (!event.repeat)
+            navigatePlaylist(event.key === 'ArrowLeft' ? -1 : 1);
+          return true;
+        }
+        return false;
+      }
+      if (event.altKey)
+        return false;
+      switch (event.key) {
+        case 'ArrowLeft':
+        case 'ArrowRight': {
+          event.preventDefault();
+          if (event.repeat || hold)
+            return true;
+          const direction: -1 | 1 = event.key === 'ArrowRight' ? 1 : -1;
+          const previousRate = video.playbackRate || 1;
+          const timer = window.setTimeout(() => {
+            if (!hold || disposed)
+              return;
+            hold.active = true;
+            video.playbackRate = direction === 1 ? 3 : 0.5;
+            updateSpeedLabel();
+          }, VIDEO_HOLD_DELAY);
+          hold = { direction, timer, active: false, previousRate };
+          return true;
+        }
+        case 'ArrowUp':
+        case 'ArrowDown':
+          event.preventDefault();
+          adjustVolume(event.key === 'ArrowUp' ? VIDEO_VOLUME_STEP : -VIDEO_VOLUME_STEP);
+          return true;
+        case ' ':
+        case 'Spacebar':
+          event.preventDefault();
+          if (!event.repeat)
+            togglePlay();
+          return true;
+        case 'm':
+        case 'M':
+          event.preventDefault();
+          if (!event.repeat)
+            toggleMute();
+          return true;
+        case 'f':
+        case 'F':
+          event.preventDefault();
+          if (!event.repeat)
+            toggleFullscreen();
+          return true;
+        case 'Escape':
+          if (this.videoFullscreenTabId === tab.id) {
+            event.preventDefault();
+            void this.setVideoFullscreen(tab, false);
+            return true;
+          }
+          return false;
+        default:
+          return false;
+      }
+    };
+
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (disposed || !hold)
+        return;
+      const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      if (direction && direction === hold.direction) {
+        event.preventDefault();
+        finishHold(true);
+      }
+    };
+
+    const onWindowBlur = (): void => {
+      cancelHold();
+    };
+
+    const onVideoError = (): void => {
+      if (disposed || !video.getAttribute('src'))
+        return;
+      resetRecoveryState();
+      hideBuffering();
+      if (sourceKind === 'direct' || sourceKind === 'hls') {
+        startFallback();
+        return;
+      }
+      if (sourceKind === 'fallback')
+        showError('这个视频无法播放。');
+    };
+
+    const startDirect = (url: string): void => {
+      currentSourceUrl = url;
+      sourceKind = 'direct';
+      resetRecoveryState();
+      setPlayerState('loading');
+      showLoading(true, '正在加载视频…');
+      video.src = url;
+      video.load();
+      void video.play().catch(() => {});
+    };
+
+    const startHls = (url: string): void => {
+      currentSourceUrl = url;
+      sourceKind = 'hls';
+      resetRecoveryState();
+      setPlayerState('loading');
+      showLoading(true, '正在加载视频…');
+      if (Hls.isSupported()) {
+        hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+        hls.on(Hls.Events.ERROR, (_event, payload) => {
+          if (disposed || !payload.fatal || sourceKind !== 'hls')
+            return;
+          startFallback();
+        });
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (!disposed && sourceKind === 'hls')
+            void video.play().catch(() => {});
+        });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+      } else {
+        video.src = url;
+        video.load();
+        void video.play().catch(() => {});
+      }
+    };
+
+    const loadFallbackSource = (token: string, fileName: string): void => {
+      if (disposed)
+        return;
+      currentSourceUrl = this.localDocumentUrl(token, fileName);
+      sourceKind = 'fallback';
+      resetRecoveryState();
+      setPlayerState('loading');
+      showLoading(true, '正在加载视频…');
+      video.src = currentSourceUrl;
+      video.load();
+      void video.play().catch(() => {});
+    };
+
+    const pollVideoJob = (jobId: string): void => {
+      const poll = async (): Promise<void> => {
+        if (disposed)
+          return;
+        try {
+          const result = await callHost<VideoPrepareResult>('videoJob', { jobId });
+          if (disposed)
+            return;
+          if (result.state === 'ready' && result.token && result.name) {
+            loadFallbackSource(result.token, result.name);
+            return;
+          }
+          if (result.state === 'running') {
+            pollTimer = window.setTimeout(() => {
+              pollTimer = null;
+              void poll();
+            }, 500);
+            return;
+          }
+          showError('无法准备这个视频。');
+        } catch (error) {
+          if (!disposed)
+            showError(errorMessage(error));
+        }
+      };
+      void poll();
+    };
+
+    const startFallback = (): void => {
+      if (disposed || fallbackStarted)
+        return;
+      fallbackStarted = true;
+      resetRecoveryState();
+      resetThumbnails();
+      destroyHls();
+      sourceKind = 'fallback';
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      errorBox.hidden = true;
+      setPlayerState('fallback');
+      showLoading(true, '正在准备兼容播放…', '首次打开这类视频需要转换，完成后会自动缓存。');
+      void (async () => {
+        try {
+          const prepared = await callHost<VideoPrepareResult>('prepareVideo', { path });
+          if (disposed)
+            return;
+          if (prepared.state === 'ready' && prepared.token && prepared.name) {
+            loadFallbackSource(prepared.token, prepared.name);
+            return;
+          }
+          if (prepared.state === 'running' && prepared.jobId) {
+            pollVideoJob(prepared.jobId);
+            return;
+          }
+          showError('无法准备这个视频。');
+        } catch (error) {
+          if (!disposed)
+            showError(errorMessage(error));
+        }
+      })();
+    };
+
+    const startSource = (): void => {
+      const url = this.localDocumentUrl(tab.dirToken, name);
+      if (extension === '.m3u8') {
+        startHls(url);
+        return;
+      }
+      if (DIRECT_VIDEO_EXTENSIONS.has(extension)) {
+        startDirect(url);
+        return;
+      }
+      startFallback();
+    };
+
+    const retry = (): void => {
+      if (disposed)
+        return;
+      errorBox.hidden = true;
+      fallbackStarted = false;
+      sourceKind = 'none';
+      resetRecoveryState();
+      destroyHls();
+      resetThumbnails();
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      startSource();
+    };
+
+    const generateThumbnails = async (url: string): Promise<void> => {
+      if (disposed || thumbnailLoading || !url || thumbnailSource === url)
+        return;
+      if (!video.paused || video.seeking || pane.hidden)
+        return;
+      thumbnailLoading = true;
+      thumbnailSource = url;
+      const generation = ++thumbnailGeneration;
+      const probe = document.createElement('video');
+      probe.muted = true;
+      probe.playsInline = true;
+      probe.preload = 'metadata';
+      probe.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;';
+      probe.src = url;
+      thumbProbe = probe;
+      document.body.append(probe);
+      const cleanup = (): void => {
+        if (thumbProbe === probe)
+          thumbProbe = null;
+        probe.pause();
+        probe.removeAttribute('src');
+        probe.load();
+        probe.remove();
+        if (generation === thumbnailGeneration)
+          thumbnailLoading = false;
+      };
+      try {
+        await waitForMediaEvent(probe, 'loadedmetadata', 15000);
+        if (disposed || generation !== thumbnailGeneration || !Number.isFinite(probe.duration) || probe.duration <= 0) {
+          if (generation === thumbnailGeneration)
+            thumbnailSource = '';
+          cleanup();
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d');
+        if (!context) {
+          if (generation === thumbnailGeneration)
+            thumbnailSource = '';
+          cleanup();
+          return;
+        }
+        const results: VideoThumbnail[] = [];
+        for (const ratio of THUMBNAIL_RATIOS) {
+          if (disposed || generation !== thumbnailGeneration) {
+            cleanup();
+            return;
+          }
+          const time = Math.max(0, Math.min(probe.duration - 0.05, probe.duration * ratio));
+          probe.currentTime = time;
+          try {
+            await waitForMediaEvent(probe, 'seeked', 6000);
+          } catch {
+            continue;
+          }
+          if (disposed || generation !== thumbnailGeneration) {
+            cleanup();
+            return;
+          }
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          if (!probe.videoWidth || !probe.videoHeight)
+            continue;
+          const width = 176;
+          const height = Math.max(1, Math.round(width * probe.videoHeight / probe.videoWidth));
+          canvas.width = width;
+          canvas.height = height;
+          context.drawImage(probe, 0, 0, width, height);
+          results.push({ time, dataUrl: canvas.toDataURL('image/jpeg', 0.72) });
+        }
+        if (!disposed && generation === thumbnailGeneration && results.length > 0) {
+          thumbnails = results;
+          video.poster = results[0].dataUrl;
+          seekBar.dataset.thumbCount = String(results.length);
+        } else if (generation === thumbnailGeneration) {
+          thumbnailSource = '';
+        }
+      } catch {
+        // Thumbnail extraction is best-effort and must never block playback.
+        if (generation === thumbnailGeneration)
+          thumbnailSource = '';
+      }
+      cleanup();
+    };
+
+    const showSeekPreview = (ratio: number): void => {
+      if (thumbnails.length === 0) {
+        preview.hidden = true;
+        return;
+      }
+      const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+      const target = ratio * duration;
+      let nearest = thumbnails[0];
+      for (const thumbnail of thumbnails) {
+        if (Math.abs(thumbnail.time - target) < Math.abs(nearest.time - target))
+          nearest = thumbnail;
+      }
+      previewImg.src = nearest.dataUrl;
+      previewTime.textContent = formatMediaTime(nearest.time);
+      preview.hidden = false;
+      const width = seekWrap.clientWidth;
+      const half = 90;
+      const left = Math.min(Math.max(ratio * width, half), Math.max(half, width - half));
+      preview.style.left = `${left}px`;
+    };
+
+    const onPlay = (): void => {
+      clearThumbnailIdle();
+      if (thumbnailLoading)
+        cancelThumbnailWork();
+      if (hls && hlsBackgroundStopped) {
+        hls.startLoad();
+        hlsBackgroundStopped = false;
+      }
+    };
+    const onPause = (): void => {
+      hideBuffering();
+      scheduleThumbnailGeneration();
+    };
+    const onPlaying = (): void => {
+      hideBuffering();
+      markPlaybackHealthy();
+    };
+    const onWaiting = (): void => {
+      if (disposed || video.paused || video.ended || loadingVisible || !errorBox.hidden)
+        return;
+      showBuffering(true, '正在缓冲…');
+      scheduleStallCheck(2800);
+    };
+    const onStalled = (): void => {
+      if (disposed || video.paused || video.ended || loadingVisible || !errorBox.hidden)
+        return;
+      showBuffering(true, '正在等待数据…');
+      scheduleStallCheck(2400);
+    };
+    const onSeeking = (): void => {
+      if (disposed || loadingVisible || !errorBox.hidden)
+        return;
+      cancelThumbnailWork();
+      showBuffering(true, '正在定位…');
+      scheduleStallCheck(3000);
+    };
+    const onSeeked = (): void => {
+      if (disposed)
+        return;
+      hideBuffering();
+      if (video.paused)
+        scheduleThumbnailGeneration();
+      else
+        markPlaybackHealthy();
+    };
+
+    stage.addEventListener('click', (event) => {
+      if (!(event.target instanceof Element))
+        return;
+      if (event.target.closest('.video-controls, .video-error, .video-big-play, .video-loading'))
+        return;
+      if (loadingVisible || !errorBox.hidden)
+        return;
+      togglePlay();
+    });
+    bigPlay.addEventListener('click', (event) => {
+      event.stopPropagation();
+      togglePlay();
+    });
+    playButton.addEventListener('click', togglePlay);
+    muteButton.addEventListener('click', toggleMute);
+    fullscreenButton.addEventListener('click', toggleFullscreen);
+    systemButton.addEventListener('click', () => postHost('openWithSystem', { path }));
+    ffmpegButton.addEventListener('click', () => postHost('openExternal', { url: 'https://ffmpeg.org/download.html' }));
+    retryButton.addEventListener('click', retry);
+
+    video.addEventListener('loadedmetadata', () => {
+      if (disposed)
+        return;
+      updateLoadingAfterReady();
+    });
+    video.addEventListener('canplay', () => {
+      if (disposed)
+        return;
+      updateLoadingAfterReady();
+    });
+    video.addEventListener('play', updatePlayButton);
+    video.addEventListener('play', onPlay);
+    video.addEventListener('pause', updatePlayButton);
+    video.addEventListener('pause', onPause);
+    video.addEventListener('ended', updatePlayButton);
+    video.addEventListener('ended', onPause);
+    video.addEventListener('playing', onPlaying);
+    video.addEventListener('waiting', onWaiting);
+    video.addEventListener('stalled', onStalled);
+    video.addEventListener('seeking', onSeeking);
+    video.addEventListener('seeked', onSeeked);
+    video.addEventListener('timeupdate', updateTimeUi);
+    video.addEventListener('timeupdate', () => {
+      if (!video.seeking && video.readyState >= 3)
+        hideBuffering();
+    });
+    video.addEventListener('durationchange', updateTimeUi);
+    video.addEventListener('progress', updateTimeUi);
+    video.addEventListener('volumechange', updateVolumeUi);
+    video.addEventListener('ratechange', updateSpeedLabel);
+    video.addEventListener('error', onVideoError);
+
+    const seekRatioAt = (clientX: number): number => {
+      const rect = seekBar.getBoundingClientRect();
+      return rect.width > 0 ? Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) : 0;
+    };
+    const applySeekRatio = (ratio: number): void => {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      if (duration <= 0)
+        return;
+      try {
+        video.currentTime = ratio * duration;
+      } catch {
+        // Ignore seek failures for non-seekable streams.
+      }
+      updateTimeUi();
+    };
+    seekBar.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0)
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      seekDragging = true;
+      seekBar.setPointerCapture(event.pointerId);
+      const ratio = seekRatioAt(event.clientX);
+      applySeekRatio(ratio);
+      showSeekPreview(ratio);
+    });
+    seekBar.addEventListener('pointermove', (event) => {
+      const ratio = seekRatioAt(event.clientX);
+      showSeekPreview(ratio);
+      if (!seekDragging)
+        return;
+      event.preventDefault();
+      applySeekRatio(ratio);
+    });
+    const endSeekDrag = (event: PointerEvent): void => {
+      if (!seekDragging)
+        return;
+      seekDragging = false;
+      if (seekBar.hasPointerCapture(event.pointerId))
+        seekBar.releasePointerCapture(event.pointerId);
+    };
+    seekBar.addEventListener('pointerup', endSeekDrag);
+    seekBar.addEventListener('pointercancel', endSeekDrag);
+    seekBar.addEventListener('lostpointercapture', () => { seekDragging = false; });
+    seekBar.addEventListener('pointerleave', () => {
+      if (!seekDragging)
+        preview.hidden = true;
+    });
+
+    const volumeRatioAt = (clientX: number): number => {
+      const rect = volumeBar.getBoundingClientRect();
+      return rect.width > 0 ? Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) : 0;
+    };
+    const applyVolumeRatio = (ratio: number): void => {
+      video.volume = ratio;
+      video.muted = ratio <= 0;
+      updateVolumeUi();
+    };
+    volumeBar.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0)
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      volumeDragging = true;
+      volumeBar.setPointerCapture(event.pointerId);
+      applyVolumeRatio(volumeRatioAt(event.clientX));
+    });
+    volumeBar.addEventListener('pointermove', (event) => {
+      if (!volumeDragging)
+        return;
+      event.preventDefault();
+      applyVolumeRatio(volumeRatioAt(event.clientX));
+    });
+    const endVolumeDrag = (event: PointerEvent): void => {
+      if (!volumeDragging)
+        return;
+      volumeDragging = false;
+      if (volumeBar.hasPointerCapture(event.pointerId))
+        volumeBar.releasePointerCapture(event.pointerId);
+    };
+    volumeBar.addEventListener('pointerup', endVolumeDrag);
+    volumeBar.addEventListener('pointercancel', endVolumeDrag);
+    volumeBar.addEventListener('lostpointercapture', () => { volumeDragging = false; });
+
+    window.addEventListener('keyup', onKeyUp, true);
+    cleanups.push(() => window.removeEventListener('keyup', onKeyUp, true));
+    window.addEventListener('blur', onWindowBlur);
+    cleanups.push(() => window.removeEventListener('blur', onWindowBlur));
+    pane.dataset.buffering = '0';
+    setPlayerState('loading');
+    updatePlayButton();
+    updateTimeUi();
+    updateSpeedLabel();
+    updateVolumeUi();
+    updateFullscreenButton();
+
+    const controller: VideoController = {
+      focus: () => {
+        if (!disposed)
+          stage.focus({ preventScroll: true });
+      },
+      handleKeyDown,
+      cancelHold: () => cancelHold(),
+      pause: () => {
+        if (disposed)
+          return;
+        cancelThumbnailWork();
+        video.pause();
+        if (hls) {
+          try {
+            hls.stopLoad();
+          } catch {
+            // hls.js may still be in its manifest phase; pause is best-effort.
+          }
+          hlsBackgroundStopped = true;
+        }
+      },
+      activate: () => {
+        if (!disposed)
+          scheduleThumbnailGeneration();
+      },
+      syncFullscreen: updateFullscreenButton,
+    };
+    this.videoControllers.set(id, controller);
+    tab.dispose = () => {
+      if (disposed)
+        return;
+      disposed = true;
+      cancelHold();
+      resetRecoveryState();
+      if (pollTimer !== null) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      resetThumbnails();
+      destroyHls();
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      for (const cleanup of cleanups)
+        cleanup();
+      this.videoControllers.delete(id);
+    };
+
+    startSource();
     return tab;
   }
 
@@ -2104,7 +3763,7 @@ class ShiroViewApp {
     return tab;
   }
 
-  private async openPath(path: string, focus = true): Promise<Tab | null> {
+  private async openPath(path: string, focus = true, replaceTab?: Tab): Promise<Tab | null> {
     const lower = path.toLowerCase();
     const existing = this.tabs.find((tab) => tab.path && tab.path.toLowerCase() === lower);
     if (existing) {
@@ -2127,9 +3786,31 @@ class ShiroViewApp {
       tab = this.createPdfTab(data, data.id, data.name, data.path);
     else if (data.kind === 'epub')
       tab = this.createEpubTab(data, data.id, data.name, data.path);
+    else if (data.kind === 'video')
+      tab = this.createVideoTab(data, data.id, data.name, data.path);
     else
       tab = this.createTextTab(data, data.id, data.name, data.path);
-    this.tabs.push(tab);
+    if (replaceTab && this.tabs.includes(replaceTab)) {
+      const replacementIndex = this.tabs.indexOf(replaceTab);
+      const preserveFullscreen = this.videoFullscreenTabId === replaceTab.id;
+      this.releaseTab(replaceTab);
+      this.tabs.splice(replacementIndex, 0, tab);
+      if (preserveFullscreen) {
+        if (tab.kind === 'video') {
+          this.videoFullscreenTabId = tab.id;
+          for (const controller of this.videoControllers.values())
+            controller.syncFullscreen();
+        } else {
+          this.videoFullscreenTabId = null;
+          document.documentElement.dataset.videoFullscreen = '';
+          for (const controller of this.videoControllers.values())
+            controller.syncFullscreen();
+          void callHost<{ fullscreen: boolean }>('setFullscreen', { fullscreen: false }).catch(() => {});
+        }
+      }
+    } else {
+      this.tabs.push(tab);
+    }
     this.addRecent(data.path, data.name);
     this.updateLayoutVisibility();
     this.switchTab(tab.id, focus);
@@ -2206,10 +3887,21 @@ class ShiroViewApp {
     const tab = this.tabs.find((item) => item.id === id);
     if (!tab)
       return;
+    const previous = this.tabs.find((item) => item.id === this.activeId);
+    if (previous && previous.id !== id) {
+      if (previous.kind === 'video') {
+        this.videoControllers.get(previous.id)?.cancelHold();
+        this.videoControllers.get(previous.id)?.pause();
+      }
+      if (this.videoFullscreenTabId === previous.id)
+        void this.setVideoFullscreen(previous, false);
+    }
     const changed = this.activeId !== id;
     this.activeId = id;
     for (const item of this.tabs)
       item.pane.hidden = item.id !== id;
+    if (tab.kind === 'video')
+      this.videoControllers.get(tab.id)?.activate();
     if (changed)
       this.renderTabs();
     else
@@ -2218,15 +3910,21 @@ class ShiroViewApp {
     this.editorsEl.hidden = false;
     this.welcomeEl.hidden = true;
     tab.editor?.measure();
+    this.updateFilePanelVisibility();
+    void this.refreshFileList();
     this.updateOutlineVisibility();
     if (this.outlineOpen)
       this.refreshOutline();
     this.refreshStatus();
     this.updateWindowTitle();
     this.renderTitlebarDoc();
-    if (focus && tab.editor) {
+    if (focus) {
       requestAnimationFrame(() => {
-        if (this.activeId === tab.id && !this.modalOpen)
+        if (this.activeId !== tab.id || this.modalOpen)
+          return;
+        if (tab.kind === 'video')
+          this.videoControllers.get(tab.id)?.focus();
+        else if (tab.editor)
           this.focusActiveEditor();
       });
     }
@@ -2256,7 +3954,7 @@ class ShiroViewApp {
     this.destroyTab(tab);
   }
 
-  private destroyTab(tab: Tab): void {
+  private releaseTab(tab: Tab): void {
     const index = this.tabs.indexOf(tab);
     if (index < 0)
       return;
@@ -2269,13 +3967,27 @@ class ShiroViewApp {
       window.clearTimeout(this.outlineTimer);
       this.outlineTimer = null;
     }
-    const wasActive = tab.id === this.activeId;
     tab.dispose?.();
     tab.dispose = undefined;
     tab.editor?.destroy();
     tab.editor = null;
     tab.pane.remove();
     this.tabs.splice(index, 1);
+  }
+
+  private destroyTab(tab: Tab): void {
+    const index = this.tabs.indexOf(tab);
+    if (index < 0)
+      return;
+    const wasActive = tab.id === this.activeId;
+    if (this.videoFullscreenTabId === tab.id) {
+      this.videoFullscreenTabId = null;
+      document.documentElement.dataset.videoFullscreen = '';
+      for (const controller of this.videoControllers.values())
+        controller.syncFullscreen();
+      void callHost<{ fullscreen: boolean }>('setFullscreen', { fullscreen: false }).catch(() => {});
+    }
+    this.releaseTab(tab);
     if (wasActive) {
       this.activeId = null;
       const next = this.tabs[index] ?? this.tabs[index - 1] ?? null;
@@ -2781,6 +4493,8 @@ class ShiroViewApp {
 
     if (tab.kind === 'image' && tab.image) {
       this.statusLeft.append(el('span', 'status-mode-label', '图片预览'));
+      if (tab.image.playlist.length > 1)
+        this.statusLeft.append(el('span', 'status-cursor', `${tab.image.index + 1} / ${tab.image.playlist.length}`));
       const dimensions = tab.image.width > 0
         ? `${tab.image.width} × ${tab.image.height}`
         : '读取尺寸…';
@@ -2788,6 +4502,18 @@ class ShiroViewApp {
       this.statusRight.append(el('span', 'status-stat', formatBytes(tab.image.size)));
       this.statusRight.append(el('span', 'status-language', '图片'));
       this.statusRight.append(el('span', 'status-muted', tab.image.mime));
+      return;
+    }
+
+    if (tab.kind === 'video' && tab.video) {
+      this.statusLeft.append(el('span', 'status-mode-label', '视频播放'));
+      if (tab.video.playlist.length > 1)
+        this.statusLeft.append(el('span', 'status-cursor', `${tab.video.index + 1} / ${tab.video.playlist.length}`));
+      this.statusRight.append(el('span', 'status-stat', formatBytes(tab.video.size)));
+      const language = el('span', 'status-language', languageLabel(tab.language));
+      language.style.color = languageColor(tab.language);
+      this.statusRight.append(language);
+      this.statusRight.append(el('span', 'status-muted', tab.video.mime));
       return;
     }
 
@@ -2999,6 +4725,7 @@ class ShiroViewApp {
           action: () => this.togglePreviewMode(),
         },
         { label: '自动换行', shortcut: 'Alt+Z', checked: tab?.wrap ?? false, disabled: !editor, action: () => this.toggleWrap() },
+        { label: '文件列表', shortcut: 'Ctrl+Shift+E', checked: this.filePanelOpen, disabled: !tab, action: () => this.toggleFilePanel() },
         { label: '显示大纲', shortcut: 'Ctrl+Shift+O', checked: this.outlineOpen, disabled: !markdown, action: () => this.toggleOutline() },
         { separator: true },
         { label: '增大字号', shortcut: 'Ctrl+=', action: () => this.adjustFontSize(1) },
@@ -3013,6 +4740,7 @@ class ShiroViewApp {
       { label: '默认应用设置…', action: () => postHost('openDefaultApps') },
       { separator: true },
       { label: '快捷键', shortcut: 'F1', action: () => this.showShortcuts() },
+      { label: '第三方许可', action: () => void this.showLicenses() },
       { label: '关于 ShiroView', action: () => this.showAbout() },
     ];
   }
@@ -3460,6 +5188,7 @@ class ShiroViewApp {
           ['另存为', ['Ctrl', 'Shift', 'S']],
           ['关闭标签页', ['Ctrl', 'W']],
           ['切换标签页', ['Ctrl', 'Tab']],
+          ['显示 / 隐藏文件列表', ['Ctrl', 'Shift', 'E']],
         ],
       },
       {
@@ -3481,6 +5210,26 @@ class ShiroViewApp {
           ['偏好设置', ['Ctrl', ',']],
           ['字号', ['Ctrl', '+ / - / 0']],
           ['快捷键一览', ['F1']],
+        ],
+      },
+      {
+        title: '图片预览（图片标签聚焦时）',
+        rows: [
+          ['上一张', ['←']],
+          ['下一张', ['→']],
+        ],
+      },
+      {
+        title: '视频播放（视频标签聚焦时）',
+        rows: [
+          ['快退 / 快进（短按 5 秒）', ['←', '→']],
+          ['长按临时 0.5× / 3×，松手恢复', ['←', '→']],
+          ['音量', ['↑', '↓']],
+          ['上一集', ['Ctrl', '←']],
+          ['下一集', ['Ctrl', '→']],
+          ['播放 / 暂停', ['空格']],
+          ['静音', ['M']],
+          ['全屏 / 退出全屏', ['F', 'Esc']],
         ],
       },
     ];
@@ -3505,6 +5254,41 @@ class ShiroViewApp {
     }
     await this.showModal({
       title: '快捷键',
+      body,
+      buttons: [{ id: 'close', label: '关闭', kind: 'primary' }],
+      initialFocus: 'close',
+      wide: true,
+    });
+  }
+
+  private async showLicenses(): Promise<void> {
+    const body = el('div', 'license-dialog');
+    body.append(el('p', 'license-intro',
+      '以下开源许可原文与第三方声明随 ShiroView.exe 一同分发，可在程序内随时查看。'));
+    try {
+      const result = await callHost<{ licenses: { title: string; text: string }[] }>('getLicenses');
+      const sections = el('div', 'license-sections');
+      result.licenses.forEach((license, index) => {
+        const details = document.createElement('details');
+        details.className = 'license-section';
+        if (index === 0)
+          details.open = true;
+        const summary = document.createElement('summary');
+        summary.textContent = license.title;
+        const text = document.createElement('pre');
+        text.className = 'license-text';
+        text.textContent = license.text;
+        details.append(summary, text);
+        sections.append(details);
+      });
+      if (result.licenses.length === 0)
+        sections.append(el('div', 'license-error', '没有找到内嵌的许可文本。'));
+      body.append(sections);
+    } catch (error) {
+      body.append(el('div', 'license-error', errorMessage(error) || '无法读取内嵌许可文本。'));
+    }
+    await this.showModal({
+      title: '第三方许可与声明',
       body,
       buttons: [{ id: 'close', label: '关闭', kind: 'primary' }],
       initialFocus: 'close',

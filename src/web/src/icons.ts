@@ -30,6 +30,7 @@ import swiftFileIcon from './assets/file-icons/swift.png';
 import textFileIcon from './assets/file-icons/text.png';
 import tomlFileIcon from './assets/file-icons/toml.png';
 import typescriptFileIcon from './assets/file-icons/typescript.png';
+import videoFileIcon from './assets/file-icons/video.png';
 import xmlFileIcon from './assets/file-icons/xml.png';
 import yamlFileIcon from './assets/file-icons/yaml.png';
 
@@ -78,6 +79,14 @@ export function svgIcon(name: string, size = 16, className = ''): string {
     zoomIn: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3.2 3.2M5.2 7h3.6M7 5.2v3.6"/>',
     zoomOut: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3.2 3.2M5.2 7h3.6"/>',
     fit: '<path d="M2.2 6V2.2H6M10 2.2h3.8V6M13.8 10v3.8H10M6 13.8H2.2V10"/>',
+    play: '<path d="M4.6 2.5 13 8l-8.4 5.5Z" fill="currentColor" stroke="none"/>',
+    pause: '<rect x="3.6" y="2.7" width="3.1" height="10.6" rx="0.8" fill="currentColor" stroke="none"/><rect x="9.3" y="2.7" width="3.1" height="10.6" rx="0.8" fill="currentColor" stroke="none"/>',
+    volume: '<path d="M2 5.8h2.2L7.2 3.2v9.6L4.2 10.2H2Z"/><path d="M9.4 5.4a3.6 3.6 0 0 1 0 5.2M11.4 3.5a6.3 6.3 0 0 1 0 9"/>',
+    mute: '<path d="M2 5.8h2.2L7.2 3.2v9.6L4.2 10.2H2Z"/><path d="m10.2 5.6 3.4 4.8M13.6 5.6l-3.4 4.8"/>',
+    fullscreen: '<path d="M2.2 6V2.2H6M10 2.2h3.8V6M13.8 10v3.8H10M6 13.8H2.2V10"/>',
+    exitFullscreen: '<path d="M6 2.2V6H2.2M13.8 6H10V2.2M10 13.8V10h3.8M2.2 10H6v3.8"/>',
+    previous: '<path d="M4 3.2v9.6M12.2 3.2 5.8 8l6.4 4.8Z"/>',
+    next: '<path d="M12 3.2v9.6M3.8 3.2 10.2 8l-6.4 4.8Z"/>',
   };
   const body = paths[name] ?? paths.info;
   return `<svg class="ui-icon ${className}" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -88,7 +97,7 @@ export function brandMark(size = 20, className = ''): string {
 }
 
 export const FILE_ICON_IDS = [
-  'markdown', 'text', 'image', 'code', 'pdf', 'epub', 'json', 'yaml', 'toml', 'html', 'css', 'xml',
+  'markdown', 'text', 'image', 'video', 'code', 'pdf', 'epub', 'json', 'yaml', 'toml', 'html', 'css', 'xml',
   'javascript', 'typescript', 'python', 'rust', 'cpp', 'csharp', 'java', 'kotlin', 'scala', 'dart',
   'go', 'ruby', 'swift', 'lua', 'perl', 'r', 'shell', 'powershell', 'sql', 'diff', 'dockerfile',
 ] as const;
@@ -99,6 +108,7 @@ const FILE_ICON_URLS: Record<FileIconId, string> = {
   markdown: markdownFileIcon,
   text: textFileIcon,
   image: imageFileIcon,
+  video: videoFileIcon,
   code: codeFileIcon,
   pdf: pdfFileIcon,
   epub: epubFileIcon,
@@ -133,6 +143,7 @@ const FILE_ICON_URLS: Record<FileIconId, string> = {
 
 const LANGUAGE_FILE_ICONS: Record<string, FileIconId> = {
   markdown: 'markdown',
+  video: 'video',
   text: 'text',
   image: 'image',
   pdf: 'pdf',
@@ -244,6 +255,8 @@ export function languageColor(language: string): string {
       return '#8c9eff';
     case 'image':
       return '#a8b3c4';
+    case 'video':
+      return '#7dd3fc';
     default:
       return '#96a0b0';
   }

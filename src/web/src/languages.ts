@@ -219,6 +219,19 @@ export function detectLanguage(fileName: string): LanguageId {
       return 'pdf';
     case '.epub':
       return 'epub';
+    case '.mp4':
+    case '.m4v':
+    case '.mov':
+    case '.mkv':
+    case '.webm':
+    case '.avi':
+    case '.wmv':
+    case '.flv':
+    case '.mpg':
+    case '.mpeg':
+    case '.ogv':
+    case '.m3u8':
+      return 'video';
     case '.md':
     case '.markdown':
     case '.mdown':
@@ -350,6 +363,8 @@ export function languageLabel(language: LanguageId): string {
       return 'PDF';
     case 'epub':
       return 'EPUB';
+    case 'video':
+      return '视频';
     case 'json':
       return 'JSON';
     case 'yaml':
